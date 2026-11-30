@@ -877,6 +877,32 @@ export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWit
     });
   }
 
+  // Tổng chênh lệch
+  const totalDiff = sheets.reduce((sum, s) => {
+    const jobTotal = ((s as any).jobOrders ?? []).reduce((a: number, o: any) => a + Number(o.portAmt ?? 0) / MONEY_SCALE, 0);
+    const advancePaid = Math.round(
+      (((s as any).advanceVouchers ?? []) as any[])
+        .filter((v: any) => v.type === 'Chi tạm ứng')
+        .reduce((a: number, v: any) => a + ((v.items ?? []) as any[]).filter((it: any) => it.kind !== 'Giảm trừ').reduce((b: number, it: any) => b + Number(it.amount ?? 0), 0), 0) / 100 * 100,
+    ) / 100;
+    return sum + Math.round((advancePaid - jobTotal) * 100) / 100;
+  }, 0);
+  const totalJob = sheets.reduce((sum, s) => sum + ((s as any).jobOrders ?? []).reduce((a: number, o: any) => a + Number(o.portAmt ?? 0) / MONEY_SCALE, 0), 0);
+  const totalAdvance = sheets.reduce((sum, s) => sum + (Math.round(
+    (((s as any).advanceVouchers ?? []) as any[])
+      .filter((v: any) => v.type === 'Chi tạm ứng')
+      .reduce((a: number, v: any) => a + ((v.items ?? []) as any[]).filter((it: any) => it.kind !== 'Giảm trừ').reduce((b: number, it: any) => b + Number(it.amount ?? 0), 0), 0) / 100 * 100,
+  ) / 100), 0);
+  const totalRow = ws.addRow({
+    sheetNumber: 'TỔNG CỘNG',
+    customer: '',
+    containerQuantity: '',
+    jobTotal: totalJob,
+    advancePaid: totalAdvance,
+    diff: totalDiff,
+  });
+  totalRow.font = { bold: true };
+
   // Sheet chi tiet Job Order
   const ws2 = wb.addWorksheet('Chi tiet Job Order');
   ws2.columns = JOB_ORDER_COLUMNS.map((c) => ({ ...c }));
