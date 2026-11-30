@@ -837,10 +837,10 @@ export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWit
   ws.columns = [
     { header: 'Mã phiếu', key: 'sheetNumber', width: 16 },
     { header: 'Khách hàng', key: 'customer', width: 30 },
+    { header: 'Số lượng container', key: 'containerQuantity', width: 16 },
     { header: 'Tổng Job Order', key: 'jobTotal', width: 16, style: { numFmt: '#,##0.00' } },
     { header: 'Tạm ứng (Chi)', key: 'advancePaid', width: 16, style: { numFmt: '#,##0.00' } },
     { header: 'Chênh lệch', key: 'diff', width: 16, style: { numFmt: '#,##0.00' } },
-    { header: 'Kết luận', key: 'conclusion', width: 40 },
   ];
   const h = ws.getRow(1);
   h.font = { bold: true, size: 10 };
@@ -870,10 +870,10 @@ export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWit
     ws.addRow({
       sheetNumber: s.sheetNumber,
       customer: s.customer ? (s.customer.companyName || s.customer.customerName || '') : '',
+      containerQuantity: (s as any).containerQuantity ?? '',
       jobTotal,
       advancePaid,
       diff,
-      conclusion,
     });
   }
 
