@@ -76,7 +76,7 @@ const NAV: NavItem[] = [
       { key: '/reports/refund', href: '/reports/refund', label: 'Hoàn phí', icon: <DollarOutlined /> },
       { key: '/reports/sheet-creation', href: '/reports/sheet-creation', label: 'Phiếu theo dõi', icon: <FileSearchOutlined /> },
       { key: '/reports/lifting', href: '/reports/lifting', label: 'Nâng hạ', icon: <TruckOutlined /> },
-      { key: '/reports/advance-vouchers', href: '/reports/advance-vouchers', label: 'Phiếu bù/trả', icon: <AccountBookOutlined /> },
+
       { key: '/reports/debit', href: '/reports/debit', label: 'Debit Note', icon: <FileDoneOutlined /> },
     ],
   },
