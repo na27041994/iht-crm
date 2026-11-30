@@ -44,7 +44,7 @@ const refundReportQuery = z.object({
 });
 
 const refundItemsQuery = z.object({
-  dim: z.enum(['customer', 'type']),
+  dim: z.enum(['customer', 'type', 'carrier', 'agent']),
   id: z.string().optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
@@ -87,7 +87,7 @@ reportRouter.get('/dashboard', requirePermission('report', 'view'), asyncHandler
 
 reportRouter.get('/refund/items', validateQuery(refundItemsQuery), requirePermission('report_refund', 'view'), asyncHandler(async (req, res) => {
   const { dim, id, type, search, customerId, carrierId, agentId, page, pageSize } = req.query as unknown as {
-    dim: 'customer' | 'type';
+    dim: 'customer' | 'type' | 'carrier' | 'agent';
     id?: string;
     type?: string;
     search?: string;

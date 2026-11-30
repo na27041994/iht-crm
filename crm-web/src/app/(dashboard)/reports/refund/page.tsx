@@ -55,7 +55,7 @@ const fmtDate = (iso: string) =>
 
 const SOURCE_LABEL: Record<string, string> = { booking: 'Job Book tàu', order: 'Job Order' };
 
-type RefundDim = 'customer' | 'type';
+type RefundDim = 'customer' | 'type' | 'carrier' | 'agent';
 
 // Hàm DetailTable: xử lý DetailTable
 function DetailTable({ dim, groupId, from, to, typeFilter, customerId, carrierId, agentId }: { dim: RefundDim; groupId: string | number | null; from?: string; to?: string; typeFilter?: string; customerId?: number; carrierId?: number; agentId?: number }) {
@@ -231,6 +231,8 @@ export default function RefundReportPage() {
   const tabs = [
     { key: 'customers', label: 'Khách hàng', entity: 'Khách hàng', groups: data?.customers ?? [] },
     { key: 'types', label: 'Loại', entity: 'Loại', groups: data?.types ?? [] },
+    { key: 'carriers', label: 'Hãng tàu', entity: 'Hãng tàu', groups: data?.carriers ?? [] },
+    { key: 'agents', label: 'Đại lý', entity: 'Đại lý', groups: data?.agents ?? [] },
   ] as const;
 
   const rangeParams = range
@@ -334,7 +336,7 @@ export default function RefundReportPage() {
               expandable={{
                 expandedRowRender: (record) => (
                   <DetailTable
-                    dim={t.key === 'types' ? 'type' : 'customer'}
+                    dim={t.key === 'types' ? 'type' : t.key === 'carriers' ? 'carrier' : t.key === 'agents' ? 'agent' : 'customer'}
                     groupId={record.id}
                     from={rangeParams?.from}
                     to={rangeParams?.to}

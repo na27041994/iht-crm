@@ -120,7 +120,7 @@ export async function getRefundReport(from?: Date, to?: Date, type?: string, sea
   const carrierCond = carrierId ? Prisma.sql` AND r."carrierId" = ${carrierId}` : Prisma.empty;
   const agentCond = agentId ? Prisma.sql` AND r."agentId" = ${agentId}` : Prisma.empty;
 
-  const [totals, customers, types] = await Promise.all([
+  const [totals, customers, types, carriers, agents] = await Promise.all([
     prisma.$queryRaw<Array<{ rowCount: number; totalAmount: number }>>(Prisma.sql`
       SELECT COUNT(*)::int AS "rowCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
@@ -150,6 +150,30 @@ export async function getRefundReport(from?: Date, to?: Date, type?: string, sea
       GROUP BY r.type
       ORDER BY "totalAmount" DESC
     `),
+    prisma.$queryRaw<Array<{ id: number | null; name: string; rowCount: number; sheetCount: number; totalAmount: number }>>(Prisma.sql`
+      SELECT r."carrierId" AS id,
+        CASE WHEN r."carrierId" IS NULL THEN N'Chưa có hãng tàu'
+             ELSE COALESCE(MAX(r."carrierName"), '-') END AS name,
+        COUNT(*)::int AS "rowCount",
+        COUNT(DISTINCT r."sheetId")::int AS "sheetCount",
+        ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
+      FROM (${REFUND_ROWS}) r
+      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}
+      GROUP BY r."carrierId"
+      ORDER BY "totalAmount" DESC
+    `),
+    prisma.$queryRaw<Array<{ id: number | null; name: string; rowCount: number; sheetCount: number; totalAmount: number }>>(Prisma.sql`
+      SELECT r."agentId" AS id,
+        CASE WHEN r."agentId" IS NULL THEN N'Chưa có đại lý'
+             ELSE COALESCE(MAX(r."agentName"), '-') END AS name,
+        COUNT(*)::int AS "rowCount",
+        COUNT(DISTINCT r."sheetId")::int AS "sheetCount",
+        ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
+      FROM (${REFUND_ROWS}) r
+      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}
+      GROUP BY r."agentId"
+      ORDER BY "totalAmount" DESC
+    `),
   ]);
 
   return {
@@ -159,12 +183,12 @@ export async function getRefundReport(from?: Date, to?: Date, type?: string, sea
     rowCount: totals[0]?.rowCount ?? 0,
     customers: customers.map((g) => ({ ...g, items: [] })),
     types: types.map((g) => ({ ...g, items: [] })),
-    carriers: [],
-    agents: [],
+    carriers: carriers.map((g) => ({ ...g, items: [] })),
+    agents: agents.map((g) => ({ ...g, items: [] })),
   };
 }
 
-export type RefundDim = 'customer' | 'type';
+export type RefundDim = 'customer' | 'type' | 'carrier' | 'agent';
 
 // Hàm getRefundItems: xử lý getRefundItems
 export async function getRefundItems(opts: {
@@ -191,6 +215,10 @@ export async function getRefundItems(opts: {
     dimCond = opts.id == null ? Prisma.sql` AND r."customerId" IS NULL` : Prisma.sql` AND r."customerId" = ${opts.id as number}`;
   } else if (opts.dim === 'type') {
     dimCond = opts.id == null ? Prisma.sql` AND r.type IS NULL` : Prisma.sql` AND r.type = ${opts.id as string}`;
+  } else if (opts.dim === 'carrier') {
+    dimCond = opts.id == null ? Prisma.sql` AND r."carrierId" IS NULL` : Prisma.sql` AND r."carrierId" = ${opts.id as number}`;
+  } else if (opts.dim === 'agent') {
+    dimCond = opts.id == null ? Prisma.sql` AND r."agentId" IS NULL` : Prisma.sql` AND r."agentId" = ${opts.id as number}`;
   }
 
   const [rows, counts] = await Promise.all([
@@ -448,6 +476,10 @@ export async function getLiftingItems(opts: {
     dimCond = opts.id == null ? Prisma.sql` AND r."customerId" IS NULL` : Prisma.sql` AND r."customerId" = ${opts.id as number}`;
   } else if (opts.dim === 'type') {
     dimCond = opts.id == null ? Prisma.sql` AND r.type IS NULL` : Prisma.sql` AND r.type = ${opts.id as string}`;
+  } else if (opts.dim === 'carrier') {
+    dimCond = opts.id == null ? Prisma.sql` AND r."carrierId" IS NULL` : Prisma.sql` AND r."carrierId" = ${opts.id as number}`;
+  } else if (opts.dim === 'agent') {
+    dimCond = opts.id == null ? Prisma.sql` AND r."agentId" IS NULL` : Prisma.sql` AND r."agentId" = ${opts.id as number}`;
   }
 
   const [rows, counts] = await Promise.all([
@@ -613,6 +645,10 @@ export async function getDebitItems(opts: {
     dimCond = opts.id == null ? Prisma.sql` AND r."customerId" IS NULL` : Prisma.sql` AND r."customerId" = ${opts.id as number}`;
   } else if (opts.dim === 'type') {
     dimCond = opts.id == null ? Prisma.sql` AND r.type IS NULL` : Prisma.sql` AND r.type = ${opts.id as string}`;
+  } else if (opts.dim === 'carrier') {
+    dimCond = opts.id == null ? Prisma.sql` AND r."carrierId" IS NULL` : Prisma.sql` AND r."carrierId" = ${opts.id as number}`;
+  } else if (opts.dim === 'agent') {
+    dimCond = opts.id == null ? Prisma.sql` AND r."agentId" IS NULL` : Prisma.sql` AND r."agentId" = ${opts.id as number}`;
   }
   const [rows, counts] = await Promise.all([
     prisma.$queryRaw<RawDebitRow[]>(Prisma.sql`
