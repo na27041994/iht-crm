@@ -25,7 +25,7 @@ import {
   updateDebitNote,
   deleteDebitNote,
 } from './trackingSheet.service.js';
-import { buildTrackingSheetsWorkbook, buildTrackingSheetsLandscapeWorkbook, buildJobsWorkbook, buildImportTemplateWorkbook } from './trackingSheet.export.js';
+import { buildTrackingSheetsWorkbook, buildTrackingSheetsLandscapeWorkbook, buildTrackingSheetsOffsetWorkbook, buildJobsWorkbook, buildImportTemplateWorkbook } from './trackingSheet.export.js';
 import { parseImportExcel, createTrackingSheetsFromImport } from './trackingSheet.import.js';
 import { prisma } from '../../lib/prisma.js';
 
@@ -299,6 +299,20 @@ trackingSheetRouter.get(
     const prefix = type === 'order' ? 'job-order' : type === 'booking' ? 'job-book-tau' : 'debit-note';
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${prefix}-${sheet.sheetNumber}.xlsx"`);
+    res.send(buffer);
+  }),
+);
+
+trackingSheetRouter.get(
+  '/offset-export',
+  validateQuery(z.object({ ids: z.string().min(1) })),
+  requirePermission('tracking_sheet_list', 'view'),
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const ids = String(req.query.ids).split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0).slice(0, 1000);
+    const sheets = await getTrackingSheetsByIds(ids, req.user?.branch);
+    const buffer = await buildTrackingSheetsOffsetWorkbook(sheets);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="tong-bu-va-tra.xlsx"');
     res.send(buffer);
   }),
 );

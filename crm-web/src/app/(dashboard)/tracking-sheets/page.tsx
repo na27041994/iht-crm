@@ -219,6 +219,7 @@ function TrackingSheetsContent() {
 
   // Xuất Excel các phiếu đã tích chọn
   const [exportingSelected, setExportingSelected] = useState(false);
+  const [exportingOffset, setExportingOffset] = useState(false);
   async function handleExportSelected() {
     if (!selectedIds.length) return;
     setExportingSelected(true);
@@ -230,6 +231,23 @@ function TrackingSheetsContent() {
       message.error(err instanceof Error ? err.message : 'Xuất Excel thất bại');
     } finally {
       setExportingSelected(false);
+    }
+  }
+
+  async function handleExportOffset() {
+    if (!selectedIds.length) {
+      message.warning('Chưa chọn phiếu');
+      return;
+    }
+    setExportingOffset(true);
+    try {
+      const blob = await apiDownload(`/tracking-sheets/offset-export?ids=${selectedIds.join(',')}`);
+      saveBlob(blob, `tong-bu-va-tra-${dayjs().format('YYYYMMDD-HHmmss')}.xlsx`);
+      message.success(`Đã xuất bảng bù trừ ${selectedIds.length} phiếu`);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Xuất Excel thất bại');
+    } finally {
+      setExportingOffset(false);
     }
   }
 
@@ -287,6 +305,18 @@ function TrackingSheetsContent() {
               className="sm:!w-auto"
             >
               Xuất đã chọn{selectedIds.length ? ` (${selectedIds.length})` : ''}
+            </Button>
+          )}
+          {canView && (
+            <Button
+              icon={<DownloadOutlined />}
+              disabled={!selectedIds.length}
+              loading={exportingOffset}
+              onClick={handleExportOffset}
+              block
+              className="sm:!w-auto"
+            >
+              Xuất bảng bù trừ{selectedIds.length ? ` (${selectedIds.length})` : ''}
             </Button>
           )}
           {canView && (

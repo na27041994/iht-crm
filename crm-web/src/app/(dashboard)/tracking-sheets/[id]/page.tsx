@@ -458,6 +458,20 @@ export default function TrackingSheetDetailPage({ params }: { params: Promise<{ 
         )}
       </Card>
 
+      <Card title="Tổng bù và trả (Job Order)" size="small" style={{ marginBottom: 16 }}>
+        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+          <div><span style={{ color: '#888' }}>Tổng Job Order: </span><strong>{fmtMoney(String(totalOrder))}</strong></div>
+          <div><span style={{ color: '#888' }}>Tạm ứng: </span><strong>{fmtMoney(String(totalTamUng))}</strong></div>
+          <div><span style={{ color: '#888' }}>Chênh lệch: </span><strong>{fmtMoney(String(totalTamUng - totalOrder))}</strong></div>
+          <div><span style={{ color: '#888' }}>Kết luận: </span><strong>{
+            totalTamUng === 0 ? `Công ty trả người làm ${fmtMoney(String(totalOrder))}` :
+            (totalTamUng - totalOrder) > 0 ? `Người làm trả lại công ty ${fmtMoney(String(totalTamUng - totalOrder))}` :
+            (totalTamUng - totalOrder) < 0 ? `Công ty trả người làm ${fmtMoney(String(totalOrder - totalTamUng))}` :
+            'Không phát sinh'
+          }</strong></div>
+        </div>
+      </Card>
+
       {canViewOrder && (
       <Card
         title={`Job Order (${sortedOrders.length})`}

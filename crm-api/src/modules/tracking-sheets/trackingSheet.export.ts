@@ -826,3 +826,66 @@ export async function buildTrackingSheetsLandscapeWorkbook(sheets: TrackingSheet
   const buffer = await wb.xlsx.writeBuffer();
   return Buffer.from(buffer as ArrayBuffer);
 }
+
+// HA�m buildTrackingSheetsOffsetWorkbook: xuat bang tong bu va tra (chi Job Order)
+export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWithRelations[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'I.H.T Logistics';
+  wb.created = new Date();
+
+  const ws = wb.addWorksheet('Tong bu va tra');
+  ws.columns = [
+    { header: 'Mã phiếu', key: 'sheetNumber', width: 16 },
+    { header: 'Khách hàng', key: 'customer', width: 30 },
+    { header: 'Tổng Job Order', key: 'jobTotal', width: 16, style: { numFmt: '#,##0.00' } },
+    { header: 'Tạm ứng (Chi)', key: 'advancePaid', width: 16, style: { numFmt: '#,##0.00' } },
+    { header: 'Chênh lệch', key: 'diff', width: 16, style: { numFmt: '#,##0.00' } },
+    { header: 'Kết luận', key: 'conclusion', width: 40 },
+  ];
+  const h = ws.getRow(1);
+  h.font = { bold: true, size: 10 };
+  h.alignment = { vertical: 'middle', wrapText: false };
+
+  for (const s of sheets) {
+    const jobTotal = (s.jobOrders ?? []).reduce((sum: number, o: any) => sum + Number(o.portAmt ?? 0) / MONEY_SCALE, 0);
+    const advancePaid = Math.round(
+      ((s.advanceVouchers ?? []) as any[])
+        .filter((v) => v.type === 'Chi tạm ứng')
+        .reduce(
+          (sum, v) => sum + ((v.items ?? []) as any[]).filter((it: any) => it.kind !== 'Giảm trừ').reduce((a, it: any) => a + Number(it.amount ?? 0), 0),
+          0,
+        ) / 100 * 100,
+    ) / 100;
+    const diff = Math.round((advancePaid - jobTotal) * 100) / 100;
+    let conclusion = '';
+    if (advancePaid === 0) {
+      conclusion = `Không tạm ứng: công ty trả người làm ${jobTotal.toLocaleString('vi-VN')}`;
+    } else if (diff > 0) {
+      conclusion = `Tạm ứng dư: người làm trả lại công ty ${diff.toLocaleString('vi-VN')}`;
+    } else if (diff < 0) {
+      conclusion = `Tạm ứng thiếu: công ty trả người làm ${Math.abs(diff).toLocaleString('vi-VN')}`;
+    } else {
+      conclusion = 'Không phát sinh (đã bù trừ đủ)';
+    }
+    ws.addRow({
+      sheetNumber: s.sheetNumber,
+      customer: s.customer ? (s.customer.companyName || s.customer.customerName || '') : '',
+      jobTotal,
+      advancePaid,
+      diff,
+      conclusion,
+    });
+  }
+
+  // Sheet chi tiet Job Order
+  const ws2 = wb.addWorksheet('Chi tiet Job Order');
+  ws2.columns = JOB_ORDER_COLUMNS.map((c) => ({ ...c }));
+  for (const s of sheets) {
+    for (const o of (s as any).jobOrders ?? []) {
+      ws2.addRow(jobOrderRow(s, o));
+    }
+  }
+
+  const buffer = await wb.xlsx.writeBuffer();
+  return Buffer.from(buffer);
+}

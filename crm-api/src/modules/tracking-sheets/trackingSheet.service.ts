@@ -215,7 +215,7 @@ export async function getTrackingSheet(id: number, branch?: string) {
 // Lấy nhiều phiếu theo dõi theo ids (giới hạn 100 để tránh payload lớn khi in)
 export async function getTrackingSheetsByIds(ids: number[], branch?: string) {
   if (!ids.length) return [];
-  const capped = ids.slice(0, 100);
+  const capped = ids.slice(0, 1000);
   const where: any = { id: { in: capped }, isDelete: 1 };
   if (branch && branch !== 'main') where.branch = branch;
   return prisma.trackingSheet.findMany({
