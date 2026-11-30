@@ -142,6 +142,10 @@ export default function RefundReportPage() {
   const { message } = App.useApp();
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [data, setData] = useState<RefundReport | null>(null);
+  const [allRows, setAllRows] = useState<RefundItem[]>([]);
+  const [allTotal, setAllTotal] = useState(0);
+  const [allPage, setAllPage] = useState(1);
+  const [allLoading, setAllLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [activeTab, setActiveTab] = useState('customers');
@@ -175,8 +179,30 @@ export default function RefundReportPage() {
     }
   }, [message]);
 
+  const loadAll = useCallback(async (pg = 1, f?: { from?: string; to?: string; type?: string; customerId?: number; carrierId?: number; agentId?: number }) => {
+    setAllLoading(true);
+    try {
+      const params = new URLSearchParams({ dim: 'all', page: String(pg), pageSize: '50' });
+      if (f?.from) params.set('from', f.from);
+      if (f?.to) params.set('to', f.to);
+      if (f?.type) params.set('type', f.type);
+      if (f?.customerId) params.set('customerId', String(f.customerId));
+      if (f?.carrierId) params.set('carrierId', String(f.carrierId));
+      if (f?.agentId) params.set('agentId', String(f.agentId));
+      const res = await apiFetch<{ rows: RefundItem[]; total: number }>(`/reports/refund/items?${params.toString()}`);
+      setAllRows(res.rows);
+      setAllTotal(res.total);
+      setAllPage(pg);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Không tải được danh sách');
+    } finally {
+      setAllLoading(false);
+    }
+  }, [message]);
+
   useEffect(() => {
     load();
+    loadAll(1);
     (async () => {
       try {
         const all: { id: number; companyName: string; customerName: string }[] = [];
@@ -199,6 +225,7 @@ export default function RefundReportPage() {
   // Hàm applyRange: xử lý applyRange
   function applyRange() {
     load({ from: range?.[0].format('YYYY-MM-DD'), to: range?.[1].format('YYYY-MM-DD'), type: typeFilter, customerId, carrierId, agentId });
+    loadAll(1, { from: range?.[0].format('YYYY-MM-DD'), to: range?.[1].format('YYYY-MM-DD'), type: typeFilter, customerId, carrierId, agentId });
   }
 
   // Hàm handleExport: xử lý handleExport
@@ -315,50 +342,24 @@ export default function RefundReportPage() {
         </div>
       </Card>
 
-      <Tabs
-        defaultActiveKey="customers"
-        activeKey={activeTab}
-        onChange={setActiveTab}
-        items={tabs.map((t) => ({
-          key: t.key,
-          label: t.label,
-          children: (
-            <Table<RefundGroup>
-              rowKey={(r) => String(r.id ?? 'none')}
-              loading={loading}
-              dataSource={t.groups}
-              columns={groupColumns(t.entity)}
-              pagination={false}
-              locale={{ emptyText: 'Không có dữ liệu hoàn phí' }}
-              expandable={{
-                expandedRowRender: (record) => (
-                  <DetailTable
-                    dim={'type'}
-                    groupId={record.id}
-                    from={rangeParams?.from}
-                    to={rangeParams?.to}
-                    typeFilter={typeFilter}
-                    customerId={customerId}
-                    carrierId={carrierId}
-                    agentId={agentId}
-                  />
-                ),
-                rowExpandable: (record) => record.rowCount > 0,
-              }}
-              summary={(rows) => {
-                const total = rows.reduce((s, r) => s + r.totalAmount, 0);
-                return rows.length > 0 ? (
-                  <Table.Summary.Row className="font-semibold">
-                    <Table.Summary.Cell index={0}>Tổng cộng</Table.Summary.Cell>
-                    <Table.Summary.Cell index={1} align="right">{rows.reduce((s, r) => s + r.rowCount, 0)}</Table.Summary.Cell>
-                    <Table.Summary.Cell index={2} align="right">{rows.reduce((s, r) => s + r.sheetCount, 0)}</Table.Summary.Cell>
-                    <Table.Summary.Cell index={3} align="right">{fmtMoney(total)}</Table.Summary.Cell>
-                  </Table.Summary.Row>
-                ) : null;
-              }}
-            />
-          ),
-        }))}
+      <Table<RefundItem>
+        rowKey={(r) => `${r.source}-${r.rowId}`}
+        loading={allLoading}
+        dataSource={allRows}
+        pagination={{ current: allPage, pageSize: 50, total: allTotal, onChange: (p) => loadAll(p, { from: range?.[0].format('YYYY-MM-DD'), to: range?.[1].format('YYYY-MM-DD'), type: typeFilter, customerId, carrierId, agentId }) }}
+        columns={[
+          { title: 'Phiếu', dataIndex: 'sheetNumber', width: 140 },
+          { title: 'Nguồn', dataIndex: 'source', width: 120, render: (v: string) => <Tag>{SOURCE_LABEL[v] ?? v}</Tag> },
+          { title: 'Loại', dataIndex: 'type', width: 160, render: (v: string) => <Tag color="orange">{v}</Tag> },
+          { title: 'Mã KH', dataIndex: 'customerName', width: 120, render: (_: any, r: RefundItem) => (r.customerId == null ? '-' : r.customerName) },
+          { title: 'Khách hàng', dataIndex: 'customerName', ellipsis: true },
+          { title: 'Hãng tàu', dataIndex: 'carrierName', width: 160, render: (v: string | null) => v ?? '-' },
+          { title: 'Đại lý', dataIndex: 'agentName', width: 160, render: (v: string | null) => v ?? '-' },
+          { title: 'Mô tả', dataIndex: 'description', ellipsis: true, render: (v: string | null) => v ?? '-' },
+          { title: 'Ngày', dataIndex: 'date', width: 110, render: (v: string) => fmtDate(v) },
+          { title: 'Số tiền', dataIndex: 'amount', align: 'right' as const, width: 130, render: (v: number) => fmtMoney(v) },
+        ]}
+        locale={{ emptyText: 'Không có dữ liệu hoàn phí' }}
       />
     </div>
   );

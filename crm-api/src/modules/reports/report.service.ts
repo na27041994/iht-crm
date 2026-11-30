@@ -188,7 +188,7 @@ export async function getRefundReport(from?: Date, to?: Date, type?: string, sea
   };
 }
 
-export type RefundDim = 'customer' | 'type' | 'carrier' | 'agent';
+export type RefundDim = 'customer' | 'type' | 'carrier' | 'agent' | 'all';
 
 // Hàm getRefundItems: xử lý getRefundItems
 export async function getRefundItems(opts: {
@@ -219,6 +219,8 @@ export async function getRefundItems(opts: {
     dimCond = opts.id == null ? Prisma.sql` AND r."carrierId" IS NULL` : Prisma.sql` AND r."carrierId" = ${opts.id as number}`;
   } else if (opts.dim === 'agent') {
     dimCond = opts.id == null ? Prisma.sql` AND r."agentId" IS NULL` : Prisma.sql` AND r."agentId" = ${opts.id as number}`;
+  } else if (opts.dim === 'all') {
+    dimCond = Prisma.empty;
   }
 
   const [rows, counts] = await Promise.all([
@@ -480,6 +482,8 @@ export async function getLiftingItems(opts: {
     dimCond = opts.id == null ? Prisma.sql` AND r."carrierId" IS NULL` : Prisma.sql` AND r."carrierId" = ${opts.id as number}`;
   } else if (opts.dim === 'agent') {
     dimCond = opts.id == null ? Prisma.sql` AND r."agentId" IS NULL` : Prisma.sql` AND r."agentId" = ${opts.id as number}`;
+  } else if (opts.dim === 'all') {
+    dimCond = Prisma.empty;
   }
 
   const [rows, counts] = await Promise.all([

@@ -44,7 +44,7 @@ const refundReportQuery = z.object({
 });
 
 const refundItemsQuery = z.object({
-  dim: z.enum(['customer', 'type', 'carrier', 'agent']),
+  dim: z.enum(['customer', 'type', 'carrier', 'agent', 'all']),
   id: z.string().optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
