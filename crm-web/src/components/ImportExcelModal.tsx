@@ -165,8 +165,8 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
         <div className="text-xs text-gray-500 pt-2 border-t">
           <strong>Lưu ý:</strong>
           <ul className="list-disc pl-4 mt-1 space-y-1">
-            <li><strong>Thêm mới:</strong> để trống cột <code>sheetNumber</code>, hệ thống tự sinh mã phiếu</li>
-            <li><strong>Sửa:</strong> nhập mã phiếu có sẵn vào <code>sheetNumber</code> (mã không tồn tại sẽ báo lỗi)</li>
+            <li><strong>Bắt buộc</strong> nhập mã phiếu có sẵn vào cột <code>sheetNumber</code> (VD: <code>J260918-001</code>)</li>
+            <li>Import <strong>chỉ cập nhật</strong> phiếu đã có, <strong>không tạo phiếu mới</strong>; mã không tồn tại sẽ báo lỗi</li>
             <li>Các cột <code>containerNumber</code>, <code>customerId</code> không bắt buộc, có thể để trống</li>
             <li><code>customerId</code>, <code>deliveryStaffId</code>, <code>createdById</code>: nếu nhập thì điền ID từ hệ thống</li>
             <li>Ngày nhập định dạng <code>YYYY-MM-DD</code> (ví dụ: <code>2026-09-15</code>)</li>

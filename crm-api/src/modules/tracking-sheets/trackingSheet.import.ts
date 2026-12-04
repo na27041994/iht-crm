@@ -174,6 +174,15 @@ function getCellValue(row: ExcelJS.Row, cols: Record<string, number>, key: strin
 async function validateSheetRow(row: ImportSheetRow, rowNum: number): Promise<ValidationError[]> {
   const errors: ValidationError[] = [];
 
+  // Import chỉ cập nhật phiếu có sẵn: bắt buộc phải có mã phiếu
+  if (!row.sheetNumber?.trim()) {
+    errors.push({
+      row: rowNum,
+      field: 'sheetNumber',
+      message: 'Bắt buộc nhập mã phiếu có sẵn (import chỉ cập nhật, không tạo mới)',
+    });
+  }
+
   if (row.customerId) {
     const customer = await prisma.customer.findUnique({ where: { id: row.customerId, isDelete: 1 } });
     if (!customer) {
@@ -377,50 +386,20 @@ async function resolveSheetId(
 }
 
 // Hàm nextSheetNumber: sinh mã JYYMMDD-NNN.
-// Sửa: lấy số thứ tự LỚN NHẤT theo prefix JYYMMDD- hiện có + 1 (không đếm mọi phiếu tạo hôm nay -> tránh đụng @unique sheetNumber).
-// Lưu ý: chưa đảm bảo tuyệt đối khi hai import song song; sheetNumber @unique sẽ chặn trùng ở DB,
-// hoàn toàn triệt để cần DB sequence/advisory lock hoặc retry khi gặp unique violation.
-async function nextSheetNumber(): Promise<string> {
-  const now = new Date();
-  const y = String(now.getFullYear()).slice(-2);
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  const prefix = `J${y}${m}${d}-`;
-  const rows = await prisma.trackingSheet.findMany({
-    where: { sheetNumber: { startsWith: prefix } },
-    select: { sheetNumber: true },
-  });
-  let max = 0;
-  for (const r of rows) {
-    const n = parseInt(r.sheetNumber.slice(prefix.length), 10);
-    if (!isNaN(n)) max = Math.max(max, n);
-  }
-  return `${prefix}${String(max + 1).padStart(3, '0')}`;
-}
-
-// Hàm upsertTrackingSheet:
-// - có mã phiếu (sheetNumber): sửa phiếu đó (giữ nguyên mã), không tồn tại -> lỗi dòng
-// - trống mã phiếu: thêm mới, tự sinh mã (trùng containerNumber+customerId thì cập nhật thay vì tạo trùng)
+// Chỉ cập nhật phiếu đã có theo mã phiếu (sheetNumber). Không tạo phiếu mới từ Excel.
 async function upsertTrackingSheet(
   row: ImportSheetRow,
   tempIndex: number,
   defaultCreatedById: number
-): Promise<{ id: number; action: 'created' | 'updated' } | null> {
+): Promise<{ id: number; action: 'updated' }> {
   const code = (row.sheetNumber ?? '').trim();
-  let existing = null as any;
-  if (code) {
-    existing = await prisma.trackingSheet.findFirst({ where: { sheetNumber: code, isDelete: 1 } });
-    if (!existing) {
-      throw new Error(`Mã phiếu "${code}" không tồn tại (muốn thêm mới thì để trống cột sheetNumber)`);
-    }
-  } else if (row.containerNumber || row.customerId) {
-    const where: any = { isDelete: 1 };
-    if (row.containerNumber) where.containerNumber = row.containerNumber;
-    if (row.customerId) where.customerId = row.customerId;
-    // chỉ tìm khi có ít nhất 1 điều kiện, tránh match hàng loạt null
-    if (Object.keys(where).length > 1) {
-      existing = await prisma.trackingSheet.findFirst({ where });
-    }
+  if (!code) {
+    throw new Error('Thiếu mã phiếu (sheetNumber). Import chỉ cập nhật phiếu có sẵn, không tạo mới.');
+  }
+
+  const existing = await prisma.trackingSheet.findFirst({ where: { sheetNumber: code, isDelete: 1 } });
+  if (!existing) {
+    throw new Error(`Mã phiếu "${code}" không tồn tại`);
   }
 
   const data = {
@@ -443,21 +422,14 @@ async function upsertTrackingSheet(
     isDelete: 1,
   };
 
-  if (existing) {
-    // sửa: giữ nguyên mã phiếu cũ; KHÔNG ghi đè createdById (người tạo gốc) khi ô trống
-    const updateData: Record<string, unknown> = { ...data };
-    if (row.createdById != null) updateData.createdById = row.createdById;
-    const updated = await prisma.trackingSheet.update({
-      where: { id: existing.id },
-      data: updateData,
-    });
-    return { id: updated.id, action: 'updated' };
-  } else {
-    const created = await prisma.trackingSheet.create({
-      data: { ...data, createdById: row.createdById ?? (defaultCreatedById || null), sheetNumber: await nextSheetNumber() },
-    });
-    return { id: created.id, action: 'created' };
-  }
+  // sửa: giữ nguyên mã phiếu cũ; KHÔNG ghi đè createdById (người tạo gốc) khi ô trống
+  const updateData: Record<string, unknown> = { ...data };
+  if (row.createdById != null) updateData.createdById = row.createdById;
+  const updated = await prisma.trackingSheet.update({
+    where: { id: existing.id },
+    data: updateData,
+  });
+  return { id: updated.id, action: 'updated' };
 }
 
 // Hàm upsertJobOrder: xử lý upsertJobOrder
@@ -663,10 +635,9 @@ export async function createTrackingSheetsFromImport(
       const result = await upsertTrackingSheet(row, tempIndex, defaultCreatedById);
       if (result) {
         createdSheets.set(tempIndex, result.id);
-        const label = row.sheetNumber || row.containerNumber || `dòng ${tempIndex}`;
-        applied.push(`Phiếu ${label}: ${result.action === 'created' ? 'tạo mới' : 'cập nhật'} (id=${result.id})`);
-        if (result.action === 'created') created++;
-        else updated++;
+        const label = row.sheetNumber || `dòng ${tempIndex}`;
+        applied.push(`Phiếu ${label}: cập nhật (id=${result.id})`);
+        updated++;
       }
     } catch (e) {
       const label = row.sheetNumber || row.containerNumber || `dòng ${tempIndex}`;

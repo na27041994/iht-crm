@@ -259,7 +259,7 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
   }
 
   const SHEET_COLS: Partial<ExcelJS.Column>[] = [
-    { header: 'sheetNumber (trống=thêm mới, có mã=sửa)', key: 'sheetNumber', width: 26 },
+    { header: 'sheetNumber (bắt buộc - mã phiếu cần sửa)', key: 'sheetNumber', width: 30 },
     { header: 'containerNumber', key: 'containerNumber', width: 18 },
     { header: 'customerId', key: 'customerId', width: 12 },
     { header: 'fromLocation', key: 'fromLocation', width: 18 },
@@ -282,7 +282,7 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
   const wsSheet = wb.addWorksheet('Phieu theo doi');
   setup(wsSheet, SHEET_COLS);
   wsSheet.addRow({
-    sheetNumber: '',
+    sheetNumber: 'J260918-001',
     containerNumber: 'MSKU1234567',
     customerId: 1,
     fromLocation: 'Hà Nội',
@@ -352,9 +352,10 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
   wsInstr.columns = [{ width: 120 }];
   wsInstr.addRow(['HƯỚNG DẪN NHẬP EXCEL NHANH']);
   wsInstr.addRow(['']);
-  wsInstr.addRow(['1. Sheet "Phieu theo doi": Mỗi dòng = 1 phiếu.']);
-  wsInstr.addRow(['   - THÊM MỚI: để trống cột sheetNumber, hệ thống tự sinh mã phiếu (VD: J260918-001).']);
-  wsInstr.addRow(['   - SỬA: nhập mã phiếu có sẵn vào cột sheetNumber (mã giữ nguyên, các cột khác ghi đè). Mã không tồn tại -> báo lỗi dòng đó.']);
+  wsInstr.addRow(['1. Sheet "Phieu theo doi": Mỗi dòng = 1 phiếu CẦN CẬP NHẬT.']);
+  wsInstr.addRow(['   - BẮT BUỘC nhập mã phiếu có sẵn vào cột sheetNumber (VD: J260918-001).']);
+  wsInstr.addRow(['   - Import CHỈ CẬP NHẬT phiếu đã có, KHÔNG tạo phiếu mới. Mã không tồn tại -> báo lỗi dòng đó.']);
+  wsInstr.addRow(['   - Các cột khác ghi đè lên phiếu hiện có.']);
   wsInstr.addRow(['   - containerNumber/customerId không bắt buộc. customerId, deliveryStaffId, createdById: nhập ID từ hệ thống.']);
   wsInstr.addRow(['   - Ngày nhập định dạng YYYY-MM-DD (ví dụ: 2026-09-15).']);
   wsInstr.addRow(['']);
@@ -366,7 +367,7 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
   wsInstr.addRow(['   a. Điền sheet "Phieu theo doi" (bắt buộc).']);
   wsInstr.addRow(['   b. (Tuỳ chọn) Điền Job Order / Job Booking / Debit Note.']);
   wsInstr.addRow(['   c. Upload file .xlsx qua API /tracking-sheets/import-excel.']);
-  wsInstr.addRow(['   d. Hệ thống tạo phiếu, rồi tự điền sheetId cho các sheet con, tạo job orders/bookings/debits.']);
+  wsInstr.addRow(['   d. Hệ thống cập nhật phiếu theo mã, rồi thêm/cập nhật job orders/bookings/debits theo sheetId.']);
   wsInstr.addRow(['']);
   wsInstr.addRow(['4. Tải file mẫu này: GET /api/tracking-sheets/import-template']);
   wsInstr.getRow(1).font = { bold: true, size: 14, color: { argb: 'FF1F4E79' } };
