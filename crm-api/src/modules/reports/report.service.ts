@@ -13,6 +13,7 @@ export type RefundItem = {
   amount: number;
   date: string;
   customerId: number | null;
+  customerCode: string | null;
   customerName: string;
   carrierId: number | null;
   carrierName: string | null;
@@ -33,8 +34,8 @@ const REFUND_ROWS = Prisma.sql`
   SELECT jb."sheetId", 'booking' AS source, jb.id AS "rowId", jb.type, jb.description,
     COALESCE(jb.total, jb."afterTaxAmount", jb."pretaxAmount", 0)::float8 AS amount,
     COALESCE(s."etaDate", s."createdAt"::date) AS d,
-    s."sheetNumber", s."customerId", s."carrierId", s."agentId",
-    cu."companyName", cu."customerName",
+    s."sheetNumber", s."customerId", s."carrierId", s."agentId", s.branch,
+    cu."companyName", cu."customerName", cu."code" AS "customerCode",
     ca."carrierName", ca."companyName" AS "carrierCompanyName",
     ag."agentName", ag."companyName" AS "agentCompanyName"
   FROM job_bookings jb
@@ -47,8 +48,8 @@ const REFUND_ROWS = Prisma.sql`
   SELECT jo."sheetId", 'order', jo.id, jo.type, jo.description,
     COALESCE(jo."portAmt", 0)::float8,
     COALESCE(s."etaDate", s."createdAt"::date),
-    s."sheetNumber", s."customerId", s."carrierId", s."agentId",
-    cu."companyName", cu."customerName",
+    s."sheetNumber", s."customerId", s."carrierId", s."agentId", s.branch,
+    cu."companyName", cu."customerName", cu."code" AS "customerCode",
     ca."carrierName", ca."companyName" AS "carrierCompanyName",
     ag."agentName", ag."companyName" AS "agentCompanyName"
   FROM job_orders jo
@@ -68,6 +69,11 @@ function refundRangeCond(from?: Date, to?: Date): Prisma.Sql {
   return Prisma.sql` AND ${Prisma.join(conds, ' AND ')}`;
 }
 
+// Lọc theo chi nhánh: main thấy tất cả, sub chỉ thấy dữ liệu của mình
+function branchCond(branch?: string): Prisma.Sql {
+  return branch && branch !== 'main' ? Prisma.sql` AND r.branch = ${branch}` : Prisma.empty;
+}
+
 interface RawRefundRow {
   sheetId: number;
   source: 'booking' | 'order';
@@ -80,6 +86,7 @@ interface RawRefundRow {
   customerId: number | null;
   companyName: string | null;
   customerName: string | null;
+  customerCode: string | null;
   carrierId: number | null;
   carrierName: string | null;
   carrierCompanyName: string | null;
@@ -100,6 +107,7 @@ function mapRefundRow(r: RawRefundRow): RefundItem {
     amount: Number(r.amount),
     date: new Date(r.d).toISOString(),
     customerId: r.customerId == null ? null : Number(r.customerId),
+    customerCode: r.customerCode ?? null,
     customerName:
       r.customerId == null ? 'Chưa có khách hàng' : (r.companyName || r.customerName || '-'),
     carrierId: r.carrierId == null ? null : Number(r.carrierId),
@@ -112,20 +120,21 @@ function mapRefundRow(r: RawRefundRow): RefundItem {
 }
 
 // Hàm getRefundReport: xử lý getRefundReport
-export async function getRefundReport(from?: Date, to?: Date, type?: string, search?: string, customerId?: number, carrierId?: number, agentId?: number) {
+export async function getRefundReport(from?: Date, to?: Date, type?: string, search?: string, customerId?: number, carrierId?: number, agentId?: number, branch?: string) {
   const range = refundRangeCond(from, to);
   const typeCond = type ? Prisma.sql` AND r.type = ${type}` : Prisma.empty;
   const searchCond = search ? Prisma.sql` AND (r."companyName" ILIKE ${`%${search}%`} OR r."customerName" ILIKE ${`%${search}%`})` : Prisma.empty;
   const customerCond = customerId ? Prisma.sql` AND r."customerId" = ${customerId}` : Prisma.empty;
   const carrierCond = carrierId ? Prisma.sql` AND r."carrierId" = ${carrierId}` : Prisma.empty;
   const agentCond = agentId ? Prisma.sql` AND r."agentId" = ${agentId}` : Prisma.empty;
+  const branchFilter = branchCond(branch);
 
   const [totals, customers, types, carriers, agents] = await Promise.all([
     prisma.$queryRaw<Array<{ rowCount: number; totalAmount: number }>>(Prisma.sql`
       SELECT COUNT(*)::int AS "rowCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
       FROM (${REFUND_ROWS}) r
-      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}
+      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}${branchFilter}
     `),
     prisma.$queryRaw<Array<{ id: number | null; name: string; rowCount: number; sheetCount: number; totalAmount: number }>>(Prisma.sql`
       SELECT r."customerId" AS id,
@@ -135,7 +144,7 @@ export async function getRefundReport(from?: Date, to?: Date, type?: string, sea
         COUNT(DISTINCT r."sheetId")::int AS "sheetCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
       FROM (${REFUND_ROWS}) r
-      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}
+      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}${branchFilter}
       GROUP BY r."customerId"
       ORDER BY "totalAmount" DESC
     `),
@@ -146,7 +155,7 @@ export async function getRefundReport(from?: Date, to?: Date, type?: string, sea
         COUNT(DISTINCT r."sheetId")::int AS "sheetCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
       FROM (${REFUND_ROWS}) r
-      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}
+      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}${branchFilter}
       GROUP BY r.type
       ORDER BY "totalAmount" DESC
     `),
@@ -158,7 +167,7 @@ export async function getRefundReport(from?: Date, to?: Date, type?: string, sea
         COUNT(DISTINCT r."sheetId")::int AS "sheetCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
       FROM (${REFUND_ROWS}) r
-      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}
+      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}${branchFilter}
       GROUP BY r."carrierId"
       ORDER BY "totalAmount" DESC
     `),
@@ -170,7 +179,7 @@ export async function getRefundReport(from?: Date, to?: Date, type?: string, sea
         COUNT(DISTINCT r."sheetId")::int AS "sheetCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
       FROM (${REFUND_ROWS}) r
-      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}
+      WHERE TRUE${range}${typeCond}${searchCond}${customerCond}${carrierCond}${agentCond}${branchFilter}
       GROUP BY r."agentId"
       ORDER BY "totalAmount" DESC
     `),
@@ -203,6 +212,7 @@ export async function getRefundItems(opts: {
   to?: Date;
   offset?: number;
   limit?: number;
+  branch?: string;
 }): Promise<{ rows: RefundItem[]; total: number }> {
   const range = refundRangeCond(opts.from, opts.to);
   const typeFilter = opts.type ? Prisma.sql` AND r.type = ${opts.type}` : Prisma.empty;
@@ -210,6 +220,7 @@ export async function getRefundItems(opts: {
   const customerFilter = opts.customerId ? Prisma.sql` AND r."customerId" = ${opts.customerId}` : Prisma.empty;
   const carrierFilter = opts.carrierId ? Prisma.sql` AND r."carrierId" = ${opts.carrierId}` : Prisma.empty;
   const agentFilter = opts.agentId ? Prisma.sql` AND r."agentId" = ${opts.agentId}` : Prisma.empty;
+  const branchFilter = branchCond(opts.branch);
   let dimCond: Prisma.Sql = Prisma.empty;
   if (opts.dim === 'customer') {
     dimCond = opts.id == null ? Prisma.sql` AND r."customerId" IS NULL` : Prisma.sql` AND r."customerId" = ${opts.id as number}`;
@@ -226,12 +237,12 @@ export async function getRefundItems(opts: {
   const [rows, counts] = await Promise.all([
     prisma.$queryRaw<RawRefundRow[]>(Prisma.sql`
       SELECT * FROM (${REFUND_ROWS}) r
-      WHERE TRUE${range}${typeFilter}${searchFilter}${customerFilter}${carrierFilter}${agentFilter}${dimCond}
+      WHERE TRUE${range}${typeFilter}${searchFilter}${customerFilter}${carrierFilter}${agentFilter}${dimCond}${branchFilter}
       ORDER BY r.d ASC, r.source ASC, r."rowId" ASC
       LIMIT ${opts.limit ?? 50} OFFSET ${opts.offset ?? 0}
     `),
     prisma.$queryRaw<Array<{ n: number }>>(Prisma.sql`
-      SELECT COUNT(*)::int AS n FROM (${REFUND_ROWS}) r WHERE TRUE${range}${typeFilter}${searchFilter}${customerFilter}${carrierFilter}${agentFilter}${dimCond}
+      SELECT COUNT(*)::int AS n FROM (${REFUND_ROWS}) r WHERE TRUE${range}${typeFilter}${searchFilter}${customerFilter}${carrierFilter}${agentFilter}${dimCond}${branchFilter}
     `),
   ]);
   return { rows: rows.map(mapRefundRow), total: counts[0]?.n ?? 0 };
@@ -246,11 +257,12 @@ export async function* iterateRefundItems(
   carrierId?: number,
   agentId?: number,
   batchSize = 20000,
+  branch?: string,
 ): AsyncGenerator<RefundItem> {
   let offset = 0;
   for (;;) {
     // Không lọc dim: lấy tất cả dòng (dim customer + id null sẽ chỉ lấy phiếu không khách)
-    const { rows } = await getRefundItems({ type, search, customerId, carrierId, agentId, from, to, offset, limit: batchSize });
+    const { rows } = await getRefundItems({ type, search, customerId, carrierId, agentId, from, to, offset, limit: batchSize, branch });
     for (const r of rows) yield r;
     if (rows.length < batchSize) break;
     offset += batchSize;
@@ -286,20 +298,21 @@ function sheetCreatedCond(from?: Date, to?: Date): Prisma.Sql {
 }
 
 // Hàm getSheetCreationReport: xử lý getSheetCreationReport
-export async function getSheetCreationReport(from?: Date, to?: Date) {
+export async function getSheetCreationReport(from?: Date, to?: Date, branch?: string) {
   const cond = sheetCreatedCond(from, to);
+  const branchFilter = branch && branch !== 'main' ? Prisma.sql` AND s.branch = ${branch}` : Prisma.empty;
 
   const [groups, totals] = await Promise.all([
     prisma.$queryRaw<Array<{ id: number | null; name: string; sheetCount: number }>>(Prisma.sql`
       SELECT u.id AS id, COALESCE(u."fullName", N'Chưa xác định') AS name, COUNT(*)::int AS "sheetCount"
       FROM tracking_sheets s
       LEFT JOIN users u ON u.id = s."createdById"
-      WHERE s."isDelete" = 1${cond}
+      WHERE s."isDelete" = 1${cond}${branchFilter}
       GROUP BY u.id, u."fullName"
       ORDER BY "sheetCount" DESC
     `),
     prisma.$queryRaw<Array<{ n: number }>>(Prisma.sql`
-      SELECT COUNT(*)::int AS n FROM tracking_sheets s WHERE s."isDelete" = 1${cond}
+      SELECT COUNT(*)::int AS n FROM tracking_sheets s WHERE s."isDelete" = 1${cond}${branchFilter}
     `),
   ]);
 
@@ -318,8 +331,10 @@ export async function getSheetCreationItems(opts: {
   to?: Date;
   offset?: number;
   limit?: number;
+  branch?: string;
 }): Promise<{ rows: SheetCreationItem[]; total: number }> {
   const cond = sheetCreatedCond(opts.from, opts.to);
+  const branchFilter = opts.branch && opts.branch !== 'main' ? Prisma.sql` AND s.branch = ${opts.branch}` : Prisma.empty;
   let userCond: Prisma.Sql = Prisma.empty;
   if (opts.userId !== undefined) {
     userCond =
@@ -339,12 +354,12 @@ export async function getSheetCreationItems(opts: {
         cu."companyName", cu."customerName", s."createdAt", s."etaDate"
       FROM tracking_sheets s
       LEFT JOIN customers cu ON cu.id = s."customerId"
-      WHERE s."isDelete" = 1${cond}${userCond}
+      WHERE s."isDelete" = 1${cond}${userCond}${branchFilter}
       ORDER BY s."createdAt" DESC, s.id DESC
       LIMIT ${opts.limit ?? 20} OFFSET ${opts.offset ?? 0}
     `),
     prisma.$queryRaw<Array<{ n: number }>>(Prisma.sql`
-      SELECT COUNT(*)::int AS n FROM tracking_sheets s WHERE s."isDelete" = 1${cond}${userCond}
+      SELECT COUNT(*)::int AS n FROM tracking_sheets s WHERE s."isDelete" = 1${cond}${userCond}${branchFilter}
     `),
   ]);
 
@@ -365,10 +380,11 @@ export async function* iterateSheetItems(
   from: Date | undefined,
   to: Date | undefined,
   batchSize = 20000,
+  branch?: string,
 ): AsyncGenerator<SheetCreationItem> {
   let offset = 0;
   for (;;) {
-    const { rows } = await getSheetCreationItems({ userId, from, to, offset, limit: batchSize });
+    const { rows } = await getSheetCreationItems({ userId, from, to, offset, limit: batchSize, branch });
     for (const r of rows) yield r;
     if (rows.length < batchSize) break;
     offset += batchSize;
@@ -383,7 +399,7 @@ const LIFTING_ROWS = Prisma.sql`
   SELECT jb."sheetId", 'booking' AS source, jb.id AS "rowId", jb.type, jb.description,
     COALESCE(jb.total, jb."afterTaxAmount", jb."pretaxAmount", 0)::float8 AS amount,
     COALESCE(s."etaDate", s."createdAt"::date) AS d,
-    s."sheetNumber", s."customerId",
+    s."sheetNumber", s."customerId", s.branch,
     cu."companyName", cu."customerName"
   FROM job_bookings jb
   JOIN tracking_sheets s ON s.id = jb."sheetId" AND s."isDelete" = 1
@@ -393,7 +409,7 @@ const LIFTING_ROWS = Prisma.sql`
   SELECT jo."sheetId", 'order', jo.id, jo.type, jo.description,
     COALESCE(jo."portAmt", 0)::float8,
     COALESCE(s."etaDate", s."createdAt"::date),
-    s."sheetNumber", s."customerId",
+    s."sheetNumber", s."customerId", s.branch,
     cu."companyName", cu."customerName"
   FROM job_orders jo
   JOIN tracking_sheets s ON s.id = jo."sheetId" AND s."isDelete" = 1
@@ -406,7 +422,7 @@ const LIFTING_ROWS = Prisma.sql`
 const DEBIT_ROWS = Prisma.sql`
   SELECT dn.id AS "rowId", dn.type, dn.description, dn."invoiceNumber", dn."total"::float8 AS amount,
     s."createdAt"::date AS d,
-    s.id AS "sheetId", s."sheetNumber", s."customerId",
+    s.id AS "sheetId", s."sheetNumber", s."customerId", s.branch,
     cu."companyName", cu."customerName", cu."code" AS "customerCode",
     dn.currency, dn."quantity"::float8 AS quantity, dn."taxRate"::float8 AS "taxRate"
   FROM debit_notes dn
@@ -416,15 +432,16 @@ const DEBIT_ROWS = Prisma.sql`
 `;
 
 // Hàm getLiftingReport: xử lý getLiftingReport
-export async function getLiftingReport(from?: Date, to?: Date) {
+export async function getLiftingReport(from?: Date, to?: Date, branch?: string) {
   const range = refundRangeCond(from, to);
+  const branchFilter = branchCond(branch);
 
   const [totals, customers, types] = await Promise.all([
     prisma.$queryRaw<Array<{ rowCount: number; totalAmount: number }>>(Prisma.sql`
       SELECT COUNT(*)::int AS "rowCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
       FROM (${LIFTING_ROWS}) r
-      WHERE TRUE${range}
+      WHERE TRUE${range}${branchFilter}
     `),
     prisma.$queryRaw<Array<{ id: number | null; name: string; rowCount: number; sheetCount: number; totalAmount: number }>>(Prisma.sql`
       SELECT r."customerId" AS id,
@@ -434,7 +451,7 @@ export async function getLiftingReport(from?: Date, to?: Date) {
         COUNT(DISTINCT r."sheetId")::int AS "sheetCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
       FROM (${LIFTING_ROWS}) r
-      WHERE TRUE${range}
+      WHERE TRUE${range}${branchFilter}
       GROUP BY r."customerId"
       ORDER BY "totalAmount" DESC
     `),
@@ -445,7 +462,7 @@ export async function getLiftingReport(from?: Date, to?: Date) {
         COUNT(DISTINCT r."sheetId")::int AS "sheetCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
       FROM (${LIFTING_ROWS}) r
-      WHERE TRUE${range}
+      WHERE TRUE${range}${branchFilter}
       GROUP BY r.type
       ORDER BY "totalAmount" DESC
     `),
@@ -471,8 +488,10 @@ export async function getLiftingItems(opts: {
   to?: Date;
   offset?: number;
   limit?: number;
+  branch?: string;
 }): Promise<{ rows: RefundItem[]; total: number }> {
   const range = refundRangeCond(opts.from, opts.to);
+  const branchFilter = branchCond(opts.branch);
   let dimCond: Prisma.Sql = Prisma.empty;
   if (opts.dim === 'customer') {
     dimCond = opts.id == null ? Prisma.sql` AND r."customerId" IS NULL` : Prisma.sql` AND r."customerId" = ${opts.id as number}`;
@@ -489,12 +508,12 @@ export async function getLiftingItems(opts: {
   const [rows, counts] = await Promise.all([
     prisma.$queryRaw<RawRefundRow[]>(Prisma.sql`
       SELECT * FROM (${LIFTING_ROWS}) r
-      WHERE TRUE${range}${dimCond}
+      WHERE TRUE${range}${dimCond}${branchFilter}
       ORDER BY r.d ASC, r.source ASC, r."rowId" ASC
       LIMIT ${opts.limit ?? 50} OFFSET ${opts.offset ?? 0}
     `),
     prisma.$queryRaw<Array<{ n: number }>>(Prisma.sql`
-      SELECT COUNT(*)::int AS n FROM (${LIFTING_ROWS}) r WHERE TRUE${range}${dimCond}
+      SELECT COUNT(*)::int AS n FROM (${LIFTING_ROWS}) r WHERE TRUE${range}${dimCond}${branchFilter}
     `),
   ]);
   return { rows: rows.map(mapRefundRow), total: counts[0]?.n ?? 0 };
@@ -504,11 +523,12 @@ export async function* iterateLiftingItems(
   from: Date | undefined,
   to: Date | undefined,
   batchSize = 20000,
+  branch?: string,
 ): AsyncGenerator<RefundItem> {
   let offset = 0;
   for (;;) {
     // Không lọc dim: lấy tất cả dòng (dim customer + id null sẽ chỉ lấy phiếu không khách)
-    const { rows } = await getLiftingItems({ from, to, offset, limit: batchSize });
+    const { rows } = await getLiftingItems({ from, to, offset, limit: batchSize, branch });
     for (const r of rows) yield r;
     if (rows.length < batchSize) break;
     offset += batchSize;
@@ -599,13 +619,14 @@ function mapDebitRow(r: RawDebitRow): DebitItem {
 }
 
 // Hàm getDebitReport: xử lý getDebitReport
-export async function getDebitReport(from?: Date, to?: Date) {
+export async function getDebitReport(from?: Date, to?: Date, branch?: string) {
   const range = refundRangeCond(from, to);
+  const branchFilter = branchCond(branch);
   const [totals, customers, types] = await Promise.all([
     prisma.$queryRaw<Array<{ rowCount: number; totalAmount: number }>>(Prisma.sql`
       SELECT COUNT(*)::int AS "rowCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
-      FROM (${DEBIT_ROWS}) r WHERE TRUE${range}
+      FROM (${DEBIT_ROWS}) r WHERE TRUE${range}${branchFilter}
     `),
     prisma.$queryRaw<Array<{ id: number | null; name: string; rowCount: number; sheetCount: number; totalAmount: number }>>(Prisma.sql`
       SELECT r."customerId" AS id,
@@ -614,14 +635,14 @@ export async function getDebitReport(from?: Date, to?: Date) {
         COUNT(*)::int AS "rowCount",
         COUNT(DISTINCT r."sheetId")::int AS "sheetCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
-      FROM (${DEBIT_ROWS}) r WHERE TRUE${range} GROUP BY r."customerId" ORDER BY "totalAmount" DESC
+      FROM (${DEBIT_ROWS}) r WHERE TRUE${range}${branchFilter} GROUP BY r."customerId" ORDER BY "totalAmount" DESC
     `),
     prisma.$queryRaw<Array<{ id: string; name: string; rowCount: number; sheetCount: number; totalAmount: number }>>(Prisma.sql`
       SELECT r.type AS id, r.type AS name,
         COUNT(*)::int AS "rowCount",
         COUNT(DISTINCT r."sheetId")::int AS "sheetCount",
         ROUND(COALESCE(SUM(r.amount), 0)::numeric, 2)::float8 AS "totalAmount"
-      FROM (${DEBIT_ROWS}) r WHERE TRUE${range} GROUP BY r.type ORDER BY "totalAmount" DESC
+      FROM (${DEBIT_ROWS}) r WHERE TRUE${range}${branchFilter} GROUP BY r.type ORDER BY "totalAmount" DESC
     `),
   ]);
   return {
@@ -642,8 +663,10 @@ export async function getDebitItems(opts: {
   to?: Date;
   offset?: number;
   limit?: number;
+  branch?: string;
 }): Promise<{ rows: DebitItem[]; total: number }> {
   const range = refundRangeCond(opts.from, opts.to);
+  const branchFilter = branchCond(opts.branch);
   let dimCond: Prisma.Sql = Prisma.empty;
   if (opts.dim === 'customer') {
     dimCond = opts.id == null ? Prisma.sql` AND r."customerId" IS NULL` : Prisma.sql` AND r."customerId" = ${opts.id as number}`;
@@ -656,12 +679,12 @@ export async function getDebitItems(opts: {
   }
   const [rows, counts] = await Promise.all([
     prisma.$queryRaw<RawDebitRow[]>(Prisma.sql`
-      SELECT * FROM (${DEBIT_ROWS}) r WHERE TRUE${range}${dimCond}
+      SELECT * FROM (${DEBIT_ROWS}) r WHERE TRUE${range}${dimCond}${branchFilter}
       ORDER BY r.d ASC, r."rowId" ASC
       LIMIT ${opts.limit ?? 50} OFFSET ${opts.offset ?? 0}
     `),
     prisma.$queryRaw<Array<{ n: number }>>(Prisma.sql`
-      SELECT COUNT(*)::int AS n FROM (${DEBIT_ROWS}) r WHERE TRUE${range}${dimCond}
+      SELECT COUNT(*)::int AS n FROM (${DEBIT_ROWS}) r WHERE TRUE${range}${dimCond}${branchFilter}
     `),
   ]);
   return { rows: rows.map(mapDebitRow), total: counts[0]?.n ?? 0 };
@@ -671,11 +694,12 @@ export async function* iterateDebitItems(
   from: Date | undefined,
   to: Date | undefined,
   batchSize = 20000,
+  branch?: string,
 ): AsyncGenerator<DebitItem> {
   let offset = 0;
   for (;;) {
     // Không lọc dim: lấy tất cả dòng (dim customer + id null sẽ chỉ lấy phiếu không khách)
-    const { rows } = await getDebitItems({ from, to, offset, limit: batchSize });
+    const { rows } = await getDebitItems({ from, to, offset, limit: batchSize, branch });
     for (const r of rows) yield r;
     if (rows.length < batchSize) break;
     offset += batchSize;
@@ -690,9 +714,11 @@ export async function getDebitSheets(opts: {
   to?: Date;
   page?: number;
   pageSize?: number;
+  branch?: string;
 }) {
-  const { search, customerId, from, to, page = 1, pageSize = 20 } = opts;
+  const { search, customerId, from, to, page = 1, pageSize = 20, branch } = opts;
   const where: any = { isDelete: 1, debitNotes: { some: { isDelete: 1 } } };
+  if (branch && branch !== 'main') where.branch = branch;
   const andConditions: any[] = [];
   if (search) {
     andConditions.push({
@@ -769,14 +795,16 @@ export async function getLiftingSheets(opts: {
   to?: Date;
   page?: number;
   pageSize?: number;
+  branch?: string;
 }) {
-  const { search, customerId, from, to, page = 1, pageSize = 20 } = opts;
+  const { search, customerId, from, to, page = 1, pageSize = 20, branch } = opts;
   const liftingDesc = { OR: [
     { description: { contains: 'nâng hạ', mode: 'insensitive' as const } },
     { description: { contains: 'phí nâng', mode: 'insensitive' as const } },
     { description: { contains: 'phí hạ', mode: 'insensitive' as const } },
   ]};
   const where: any = { isDelete: 1, OR: [{ jobOrders: { some: { isDelete: 1, ...liftingDesc } } }, { jobBookings: { some: { isDelete: 1, ...liftingDesc } } }] };
+  if (branch && branch !== 'main') where.branch = branch;
   const andConditions: any[] = [];
   if (search) {
     andConditions.push({
@@ -872,11 +900,12 @@ export type ProfitRow = {
 };
 
 // Hàm getProfitReport: xử lý getProfitReport
-export async function getProfitReport(from?: Date, to?: Date, customerId?: number) {
+export async function getProfitReport(from?: Date, to?: Date, customerId?: number, branch?: string) {
   const conds: Prisma.Sql[] = [];
   if (from) conds.push(Prisma.sql`s."createdAt"::date >= ${from.toISOString().slice(0, 10)}::date`);
   if (to) conds.push(Prisma.sql`s."createdAt"::date <= ${to.toISOString().slice(0, 10)}::date`);
   if (customerId) conds.push(Prisma.sql`s."customerId" = ${customerId}`);
+  if (branch && branch !== 'main') conds.push(Prisma.sql`s.branch = ${branch}`);
   if (conds.length === 0) {
     const yearStart = new Date(new Date().getFullYear(), 0, 1);
     conds.push(Prisma.sql`s."createdAt"::date >= ${yearStart.toISOString().slice(0, 10)}::date`);
@@ -961,12 +990,13 @@ export async function getProfitReport(from?: Date, to?: Date, customerId?: numbe
 }
 
 // Hàm getDashboardStats: xử lý getDashboardStats
-export async function getDashboardStats() {
+export async function getDashboardStats(branch?: string) {
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const todayEnd = new Date(todayStart.getTime() + 86400000);
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const yearStart = new Date(now.getFullYear(), 0, 1);
+  const branchFilter = branch && branch !== 'main' ? { branch } : {};
 
   const [
     totalCustomers,
@@ -977,18 +1007,18 @@ export async function getDashboardStats() {
     recentTrackingSheets,
   ] = await Promise.all([
     prisma.customer.count({ where: { deletedAt: null, isDelete: 1 } }),
-    prisma.trackingSheet.count({ where: { isDelete: 1 } }),
+    prisma.trackingSheet.count({ where: { isDelete: 1, ...branchFilter } }),
     prisma.trackingSheet.count({
-      where: { isDelete: 1, createdAt: { gte: todayStart, lt: todayEnd } },
+      where: { isDelete: 1, createdAt: { gte: todayStart, lt: todayEnd }, ...branchFilter },
     }),
     prisma.trackingSheet.count({
-      where: { isDelete: 1, createdAt: { gte: monthStart } },
+      where: { isDelete: 1, createdAt: { gte: monthStart }, ...branchFilter },
     }),
     prisma.trackingSheet.count({
-      where: { isDelete: 1, createdAt: { gte: yearStart } },
+      where: { isDelete: 1, createdAt: { gte: yearStart }, ...branchFilter },
     }),
     prisma.trackingSheet.findMany({
-      where: { isDelete: 1 },
+      where: { isDelete: 1, ...branchFilter },
       orderBy: { createdAt: 'desc' },
       take: 5,
       include: { customer: { select: { companyName: true } } },

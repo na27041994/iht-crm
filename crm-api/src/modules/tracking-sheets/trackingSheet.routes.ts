@@ -92,7 +92,7 @@ trackingSheetRouter.post(
     // KHÔNG để ImportLog kẹt 'pending'; đánh dấu 'failed' và trả lỗi rõ ràng.
     try {
       const data = await parseImportExcel(req.file.buffer);
-      const result = await createTrackingSheetsFromImport(data, req.user?.sub ?? 1, importLog.id);
+      const result = await createTrackingSheetsFromImport(data, req.user?.sub ?? 1, importLog.id, (req as AuthedRequest).user?.branch);
       res.json({
         success: result.errors.length === 0,
         created: result.created,
@@ -378,8 +378,8 @@ trackingSheetRouter.post(
   }),
 );
 
-trackingSheetRouter.get('/:id', requirePermission('tracking_sheet_list', 'view'), asyncHandler(async (req, res) => {
-  res.json(await getTrackingSheet(Number(req.params.id)));
+trackingSheetRouter.get('/:id', requirePermission('tracking_sheet_list', 'view'), asyncHandler(async (req: AuthedRequest, res) => {
+  res.json(await getTrackingSheet(Number(req.params.id), req.user?.branch));
 }));
 
 trackingSheetRouter.post(
@@ -395,37 +395,37 @@ trackingSheetRouter.put('/:id', validate(trackingSheetSchema), requirePermission
   if (req.user?.branch && req.user.branch !== 'main') {
     (req.body as any).branch = req.user.branch;
   }
-  res.json(await updateTrackingSheet(Number(req.params.id), req.body));
+  res.json(await updateTrackingSheet(Number(req.params.id), req.body, req.user?.branch));
 }));
 
-trackingSheetRouter.delete('/:id', requirePermission('tracking_sheet_list', 'delete'), asyncHandler(async (req, res) => {
-  await deleteTrackingSheet(Number(req.params.id));
+trackingSheetRouter.delete('/:id', requirePermission('tracking_sheet_list', 'delete'), asyncHandler(async (req: AuthedRequest, res) => {
+  await deleteTrackingSheet(Number(req.params.id), req.user?.branch);
   res.json({ success: true });
 }));
 
-trackingSheetRouter.post('/:sheetId/job-orders', validate(jobOrderSchema), requirePermission('job_order', 'create'), asyncHandler(async (req, res) => {
-  res.status(201).json(await createJobOrder(Number(req.params.sheetId), req.body));
+trackingSheetRouter.post('/:sheetId/job-orders', validate(jobOrderSchema), requirePermission('job_order', 'create'), asyncHandler(async (req: AuthedRequest, res) => {
+  res.status(201).json(await createJobOrder(Number(req.params.sheetId), req.body, req.user?.branch));
 }));
 
-trackingSheetRouter.put('/:sheetId/job-orders/:id', validate(jobOrderSchema), requirePermission('job_order', 'edit'), asyncHandler(async (req, res) => {
-  res.json(await updateJobOrder(Number(req.params.sheetId), Number(req.params.id), req.body));
+trackingSheetRouter.put('/:sheetId/job-orders/:id', validate(jobOrderSchema), requirePermission('job_order', 'edit'), asyncHandler(async (req: AuthedRequest, res) => {
+  res.json(await updateJobOrder(Number(req.params.sheetId), Number(req.params.id), req.body, req.user?.branch));
 }));
 
-trackingSheetRouter.delete('/:sheetId/job-orders/:id', requirePermission('job_order', 'delete'), asyncHandler(async (req, res) => {
-  await deleteJobOrder(Number(req.params.sheetId), Number(req.params.id));
+trackingSheetRouter.delete('/:sheetId/job-orders/:id', requirePermission('job_order', 'delete'), asyncHandler(async (req: AuthedRequest, res) => {
+  await deleteJobOrder(Number(req.params.sheetId), Number(req.params.id), req.user?.branch);
   res.json({ success: true });
 }));
 
-trackingSheetRouter.post('/:sheetId/job-bookings', validate(jobBookingSchema), requirePermission('job_booking', 'create'), asyncHandler(async (req, res) => {
-  res.status(201).json(await createJobBooking(Number(req.params.sheetId), req.body, (req as unknown as AuthedRequest).user?.sub ?? null));
+trackingSheetRouter.post('/:sheetId/job-bookings', validate(jobBookingSchema), requirePermission('job_booking', 'create'), asyncHandler(async (req: AuthedRequest, res) => {
+  res.status(201).json(await createJobBooking(Number(req.params.sheetId), req.body, req.user?.sub ?? null, req.user?.branch));
 }));
 
-trackingSheetRouter.put('/:sheetId/job-bookings/:id', validate(jobBookingSchema), requirePermission('job_booking', 'edit'), asyncHandler(async (req, res) => {
-  res.json(await updateJobBooking(Number(req.params.sheetId), Number(req.params.id), req.body));
+trackingSheetRouter.put('/:sheetId/job-bookings/:id', validate(jobBookingSchema), requirePermission('job_booking', 'edit'), asyncHandler(async (req: AuthedRequest, res) => {
+  res.json(await updateJobBooking(Number(req.params.sheetId), Number(req.params.id), req.body, req.user?.branch));
 }));
 
-trackingSheetRouter.delete('/:sheetId/job-bookings/:id', requirePermission('job_booking', 'delete'), asyncHandler(async (req, res) => {
-  await deleteJobBooking(Number(req.params.sheetId), Number(req.params.id));
+trackingSheetRouter.delete('/:sheetId/job-bookings/:id', requirePermission('job_booking', 'delete'), asyncHandler(async (req: AuthedRequest, res) => {
+  await deleteJobBooking(Number(req.params.sheetId), Number(req.params.id), req.user?.branch);
   res.json({ success: true });
 }));
 
@@ -437,18 +437,18 @@ trackingSheetRouter.patch('/:sheetId/job-bookings/:id/approval', requirePermissi
     res.status(400).json({ error: 'Trạng thái không hợp lệ' });
     return;
   }
-  res.json(await decideBookingApproval(Number(req.params.sheetId), Number(req.params.id), req.user!.sub, status, body.reason ?? null));
+  res.json(await decideBookingApproval(Number(req.params.sheetId), Number(req.params.id), req.user!.sub, status, body.reason ?? null, req.user?.branch));
 }));
 
-trackingSheetRouter.post('/:sheetId/debit-notes', validate(debitNoteSchema), requirePermission('debit_note', 'create'), asyncHandler(async (req, res) => {
-  res.status(201).json(await createDebitNote(Number(req.params.sheetId), req.body, (req as unknown as AuthedRequest).user?.sub ?? null));
+trackingSheetRouter.post('/:sheetId/debit-notes', validate(debitNoteSchema), requirePermission('debit_note', 'create'), asyncHandler(async (req: AuthedRequest, res) => {
+  res.status(201).json(await createDebitNote(Number(req.params.sheetId), req.body, req.user?.sub ?? null, req.user?.branch));
 }));
 
-trackingSheetRouter.put('/:sheetId/debit-notes/:id', validate(debitNoteSchema), requirePermission('debit_note', 'edit'), asyncHandler(async (req, res) => {
-  res.json(await updateDebitNote(Number(req.params.sheetId), Number(req.params.id), req.body));
+trackingSheetRouter.put('/:sheetId/debit-notes/:id', validate(debitNoteSchema), requirePermission('debit_note', 'edit'), asyncHandler(async (req: AuthedRequest, res) => {
+  res.json(await updateDebitNote(Number(req.params.sheetId), Number(req.params.id), req.body, req.user?.branch));
 }));
 
-trackingSheetRouter.delete('/:sheetId/debit-notes/:id', requirePermission('debit_note', 'delete'), asyncHandler(async (req, res) => {
-  await deleteDebitNote(Number(req.params.sheetId), Number(req.params.id));
+trackingSheetRouter.delete('/:sheetId/debit-notes/:id', requirePermission('debit_note', 'delete'), asyncHandler(async (req: AuthedRequest, res) => {
+  await deleteDebitNote(Number(req.params.sheetId), Number(req.params.id), req.user?.branch);
   res.json({ success: true });
 }));

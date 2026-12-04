@@ -2,9 +2,8 @@
 const MONEY_SCALE = 100;
 
 import { useCallback, useEffect, useState } from 'react';
-import { App, Button, Card, Input, Select, Space, Statistic, Table, Tabs, Tag, Typography } from 'antd';
+import { App, Button, Card, Select, Space, Statistic, Table, Tag, Typography } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
-import type { ColumnsType } from 'antd/es/table';
 import dayjs, { Dayjs } from 'dayjs';
 import { apiDownload, apiFetch, saveBlob } from '@/lib/api';
 import { SlashRangePicker } from '@/components/SlashDatePicker';
@@ -19,6 +18,7 @@ interface RefundItem {
   amount: number;
   date: string;
   customerId: number | null;
+  customerCode: string | null;
   customerName: string;
   carrierId: number | null;
   carrierName: string | null;
@@ -55,89 +55,6 @@ const fmtDate = (iso: string) =>
 
 const SOURCE_LABEL: Record<string, string> = { booking: 'Job Book tàu', order: 'Job Order' };
 
-type RefundDim = 'customer' | 'type' | 'carrier' | 'agent';
-
-// Hàm DetailTable: xử lý DetailTable
-function DetailTable({ dim, groupId, from, to, typeFilter, customerId, carrierId, agentId }: { dim: RefundDim; groupId: string | number | null; from?: string; to?: string; typeFilter?: string; customerId?: number; carrierId?: number; agentId?: number }) {
-  const [page, setPage] = useState(1);
-  const pageSize = 50;
-  const [rows, setRows] = useState<RefundItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const params = new URLSearchParams({ dim, page: String(page), pageSize: String(pageSize) });
-    params.set('id', groupId == null ? 'none' : String(groupId));
-    if (from) params.set('from', from);
-    if (to) params.set('to', to);
-    if (typeFilter) params.set('type', typeFilter);
-    if (customerId) params.set('customerId', String(customerId));
-    if (carrierId) params.set('carrierId', String(carrierId));
-    if (agentId) params.set('agentId', String(agentId));
-    apiFetch<{ rows: RefundItem[]; total: number }>(`/reports/refund/items?${params.toString()}`)
-      .then((r) => {
-        if (!cancelled) {
-          setRows(r.rows);
-          setTotal(r.total);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [dim, groupId, from, to, typeFilter, page]);
-
-  return (
-    <Table<RefundItem>
-      rowKey={(r) => `${r.source}-${r.rowId}`}
-      size="small"
-      loading={loading}
-      dataSource={rows}
-      pagination={{
-        current: page,
-        pageSize,
-        total,
-        onChange: setPage,
-        size: 'small',
-        showSizeChanger: false,
-      }}
-      columns={[
-        { title: 'Phiếu', dataIndex: 'sheetNumber', width: 140 },
-        { title: 'Nguồn', dataIndex: 'source', width: 120, render: (v: string) => <Tag>{SOURCE_LABEL[v] ?? v}</Tag> },
-        { title: 'Loại', dataIndex: 'type', width: 160, render: (v: string) => <Tag color="orange">{v}</Tag> },
-        { title: 'Mô tả', dataIndex: 'description', ellipsis: true, render: (v: string | null) => v ?? '-' },
-        { title: 'Ngày', dataIndex: 'date', width: 110, render: (v: string) => fmtDate(v) },
-        { title: 'Số tiền', dataIndex: 'amount', align: 'right' as const, width: 130, render: (v: number) => fmtMoney(v) },
-      ]}
-    />
-  );
-}
-
-// Hàm groupColumns: xử lý groupColumns
-function groupColumns(entityLabel: string): ColumnsType<RefundGroup> {
-  return [
-    {
-      title: entityLabel,
-      dataIndex: 'name',
-      render: (v: string) => <span className="font-medium">{v}</span>,
-    },
-    { title: 'Số dòng', dataIndex: 'rowCount', align: 'right' as const, width: 100 },
-    { title: 'Số phiếu', dataIndex: 'sheetCount', align: 'right' as const, width: 100 },
-    {
-      title: 'Tổng tiền hoàn',
-      dataIndex: 'totalAmount',
-      align: 'right' as const,
-      width: 180,
-      render: (v: number) => <span className="font-semibold">{fmtMoney(v)}</span>,
-    },
-  ];
-}
-
 export default function RefundReportPage() {
   const { message } = App.useApp();
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
@@ -148,7 +65,6 @@ export default function RefundReportPage() {
   const [allLoading, setAllLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [activeTab, setActiveTab] = useState('customers');
   const [typeFilter, setTypeFilter] = useState<string | undefined>(undefined);
   const [customerId, setCustomerId] = useState<number | undefined>(undefined);
   const [carrierId, setCarrierId] = useState<number | undefined>(undefined);
@@ -255,14 +171,6 @@ export default function RefundReportPage() {
     }
   }
 
-  const tabs = [
-    { key: 'types', label: 'Loại', entity: 'Loại', groups: data?.types ?? [] },
-  ] as const;
-
-  const rangeParams = range
-    ? { from: range[0].format('YYYY-MM-DD'), to: range[1].format('YYYY-MM-DD') }
-    : undefined;
-
   return (
     <div>
       <div className="mb-4">
@@ -351,7 +259,7 @@ export default function RefundReportPage() {
           { title: 'Phiếu', dataIndex: 'sheetNumber', width: 140 },
           { title: 'Nguồn', dataIndex: 'source', width: 120, render: (v: string) => <Tag>{SOURCE_LABEL[v] ?? v}</Tag> },
           { title: 'Loại', dataIndex: 'type', width: 160, render: (v: string) => <Tag color="orange">{v}</Tag> },
-          { title: 'Mã KH', dataIndex: 'customerName', width: 120, render: (_: any, r: RefundItem) => (r.customerId == null ? '-' : r.customerName) },
+          { title: 'Mã KH', dataIndex: 'customerCode', width: 120, render: (v: string | null) => v || '-' },
           { title: 'Khách hàng', dataIndex: 'customerName', ellipsis: true },
           { title: 'Hãng tàu', dataIndex: 'carrierName', width: 160, render: (v: string | null) => v ?? '-' },
           { title: 'Đại lý', dataIndex: 'agentName', width: 160, render: (v: string | null) => v ?? '-' },

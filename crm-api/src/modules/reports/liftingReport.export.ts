@@ -73,6 +73,7 @@ export async function buildLiftingReportWorkbook(
   },
   from?: Date,
   to?: Date,
+  branch?: string,
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'I.H.T Logistics';
@@ -83,7 +84,7 @@ export async function buildLiftingReportWorkbook(
 
   const wsDetail = wb.addWorksheet('Chi tiet');
   setupSheet(wsDetail, DETAIL_COLUMNS);
-  for await (const it of iterateLiftingItems(from, to)) {
+  for await (const it of iterateLiftingItems(from, to, undefined, branch)) {
     wsDetail.addRow({
       sheetNumber: it.sheetNumber,
       source: it.source === 'booking' ? 'Job Book tàu' : 'Job Order',

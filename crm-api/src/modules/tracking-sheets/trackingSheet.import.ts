@@ -390,7 +390,8 @@ async function resolveSheetId(
 async function upsertTrackingSheet(
   row: ImportSheetRow,
   tempIndex: number,
-  defaultCreatedById: number
+  defaultCreatedById: number,
+  branch?: string
 ): Promise<{ id: number; action: 'updated' }> {
   const code = (row.sheetNumber ?? '').trim();
   if (!code) {
@@ -398,7 +399,7 @@ async function upsertTrackingSheet(
   }
 
   const existing = await prisma.trackingSheet.findFirst({ where: { sheetNumber: code, isDelete: 1 } });
-  if (!existing) {
+  if (!existing || (branch && branch !== 'main' && existing.branch !== branch)) {
     throw new Error(`Mã phiếu "${code}" không tồn tại`);
   }
 
@@ -574,7 +575,8 @@ async function upsertDebitNote(
 export async function createTrackingSheetsFromImport(
   data: ParsedImportData,
   defaultCreatedById: number,
-  importLogId: number
+  importLogId: number,
+  branch?: string
 ): Promise<ImportResult> {
   const errors: string[] = [];
   const validationErrors: ValidationError[] = [];
@@ -632,7 +634,7 @@ export async function createTrackingSheetsFromImport(
     const tempIndex = i + 1;
 
     try {
-      const result = await upsertTrackingSheet(row, tempIndex, defaultCreatedById);
+      const result = await upsertTrackingSheet(row, tempIndex, defaultCreatedById, branch);
       if (result) {
         createdSheets.set(tempIndex, result.id);
         const label = row.sheetNumber || `dòng ${tempIndex}`;

@@ -32,6 +32,7 @@ export async function buildSheetCreationWorkbook(
   groups: SheetCreationGroup[],
   from?: Date,
   to?: Date,
+  branch?: string,
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'I.H.T Logistics';
@@ -61,7 +62,7 @@ export async function buildSheetCreationWorkbook(
     { header: 'Ngày ETA', key: 'etaDate', width: 13, style: { numFmt: 'dd/mm/yyyy', alignment: { horizontal: 'left' } } },
   ]);
   for (const g of groups) {
-    for await (const it of iterateSheetItems(g.id, from, to)) {
+    for await (const it of iterateSheetItems(g.id, from, to, undefined, branch)) {
       wsDetail.addRow({
         name: g.name,
         sheetNumber: it.sheetNumber,

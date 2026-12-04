@@ -82,6 +82,7 @@ export async function buildDebitReportWorkbook(
   },
   from?: Date,
   to?: Date,
+  branch?: string,
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'I.H.T Logistics';
@@ -102,7 +103,7 @@ export async function buildDebitReportWorkbook(
     tax: number;
     total: number;
   }>();
-  for await (const it of iterateDebitItems(from, to)) {
+  for await (const it of iterateDebitItems(from, to, undefined, branch)) {
     let g = groups.get(it.sheetId);
     if (!g) {
       g = {

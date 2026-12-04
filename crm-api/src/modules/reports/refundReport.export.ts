@@ -79,6 +79,7 @@ export async function buildRefundReportWorkbook(
   customerId?: number,
   carrierId?: number,
   agentId?: number,
+  branch?: string,
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'I.H.T Logistics';
@@ -89,7 +90,7 @@ export async function buildRefundReportWorkbook(
 
   const wsDetail = wb.addWorksheet('Chi tiet');
   setupSheet(wsDetail, DETAIL_COLUMNS);
-  for await (const it of iterateRefundItems(from, to, type, search, customerId, carrierId, agentId)) {
+  for await (const it of iterateRefundItems(from, to, type, search, customerId, carrierId, agentId, undefined, branch)) {
     wsDetail.addRow({
       sheetNumber: it.sheetNumber,
       source: it.source === 'booking' ? 'Job Book tàu' : 'Job Order',

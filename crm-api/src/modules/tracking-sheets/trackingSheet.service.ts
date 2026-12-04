@@ -297,16 +297,18 @@ export async function createTrackingSheet(input: TrackingSheetInput, createdById
 }
 
 // Cập nhật phiếu theo dõi
-export async function updateTrackingSheet(id: number, input: TrackingSheetInput) {
+export async function updateTrackingSheet(id: number, input: TrackingSheetInput, branch?: string) {
   const exists = await prisma.trackingSheet.findFirst({ where: { id, isDelete: 1 } });
   if (!exists) throw new AppError('Không tìm thấy phiếu theo dõi', 404);
+  if (branch && branch !== 'main' && exists.branch !== branch) throw new AppError('Khong tim thay phieu theo doi', 404);
   return prisma.trackingSheet.update({ where: { id }, data: input, include: trackingSheetInclude });
 }
 
 // Xóa mềm phiếu theo dõi
-export async function deleteTrackingSheet(id: number) {
+export async function deleteTrackingSheet(id: number, branch?: string) {
   const exists = await prisma.trackingSheet.findFirst({ where: { id, isDelete: 1 } });
   if (!exists) throw new AppError('Không tìm thấy phiếu theo dõi', 404);
+  if (branch && branch !== 'main' && exists.branch !== branch) throw new AppError('Khong tim thay phieu theo doi', 404);
   await prisma.$transaction([
     prisma.trackingSheet.update({ where: { id }, data: { isDelete: -1 } }),
     prisma.jobOrder.updateMany({ where: { sheetId: id }, data: { isDelete: -1 } }),
@@ -316,28 +318,31 @@ export async function deleteTrackingSheet(id: number) {
   return { ...exists, isDelete: -1 };
 }
 
-// Hàm requireSheet: xử lý requireSheet
-async function requireSheet(sheetId: number) {
+// Hàm requireSheet: xử lý requireSheet (kèm kiểm tra chi nhánh)
+async function requireSheet(sheetId: number, branch?: string) {
   const sheet = await prisma.trackingSheet.findFirst({ where: { id: sheetId, isDelete: 1 } });
   if (!sheet) throw new AppError('Không tìm thấy phiếu theo dõi', 404);
+  if (branch && branch !== 'main' && sheet.branch !== branch) throw new AppError('Không tìm thấy phiếu theo dõi', 404);
   return sheet;
 }
 
 // Tạo Job Order/Booking/DebitNote cho phiếu
-export async function createJobOrder(sheetId: number, input: JobOrderInput) {
-  await requireSheet(sheetId);
+export async function createJobOrder(sheetId: number, input: JobOrderInput, branch?: string) {
+  await requireSheet(sheetId, branch);
   return prisma.jobOrder.create({ data: { ...scaleJobOrder(input), sheetId } });
 }
 
 // Cập nhật Job item
-export async function updateJobOrder(sheetId: number, id: number, input: JobOrderInput) {
+export async function updateJobOrder(sheetId: number, id: number, input: JobOrderInput, branch?: string) {
+  await requireSheet(sheetId, branch);
   const item = await prisma.jobOrder.findFirst({ where: { id, sheetId, isDelete: 1 } });
   if (!item) throw new AppError('Không tìm thấy mục Job Order', 404);
   return prisma.jobOrder.update({ where: { id }, data: scaleJobOrder(input) });
 }
 
 // Xóa mềm Job item
-export async function deleteJobOrder(sheetId: number, id: number) {
+export async function deleteJobOrder(sheetId: number, id: number, branch?: string) {
+  await requireSheet(sheetId, branch);
   const item = await prisma.jobOrder.findFirst({ where: { id, sheetId, isDelete: 1 } });
   if (!item) throw new AppError('Không tìm thấy mục Job Order', 404);
   return prisma.jobOrder.update({ where: { id }, data: { isDelete: -1 } });
@@ -371,8 +376,8 @@ async function userDisplayName(userId?: number | null): Promise<string> {
 }
 
 // Tạo Job Order/Booking/DebitNote cho phiếu
-export async function createJobBooking(sheetId: number, input: JobBookingInput & { alsoCreateDebit?: boolean }, userId?: number | null) {
-  await requireSheet(sheetId);
+export async function createJobBooking(sheetId: number, input: JobBookingInput & { alsoCreateDebit?: boolean }, userId?: number | null, branch?: string) {
+  await requireSheet(sheetId, branch);
   const { alsoCreateDebit, ...bookingInput } = input;
   const createdByName = await userDisplayName(userId);
   const creator = userId != null ? { createdById: userId, createdByName } : {};
@@ -387,7 +392,8 @@ export async function createJobBooking(sheetId: number, input: JobBookingInput &
 }
 
 // Cập nhật Job item (đồng bộ sang debit liên kết nếu có)
-export async function updateJobBooking(sheetId: number, id: number, input: JobBookingInput) {
+export async function updateJobBooking(sheetId: number, id: number, input: JobBookingInput, branch?: string) {
+  await requireSheet(sheetId, branch);
   const item = await prisma.jobBooking.findFirst({ where: { id, sheetId, isDelete: 1 } });
   if (!item) throw new AppError('Không tìm thấy mục Job Book', 404);
   const updated = await prisma.jobBooking.update({ where: { id }, data: { ...scaleJobBooking(input), ...depositApprovalOnSave(item, input) } });
@@ -417,7 +423,8 @@ export async function updateJobBooking(sheetId: number, id: number, input: JobBo
 }
 
 // Kế toán duyệt / từ chối dòng cược (chỉ dòng cược mới cần duyệt)
-export async function decideBookingApproval(sheetId: number, id: number, userId: number, status: 'approved' | 'rejected', reason?: string | null) {
+export async function decideBookingApproval(sheetId: number, id: number, userId: number, status: 'approved' | 'rejected', reason?: string | null, branch?: string) {
+  await requireSheet(sheetId, branch);
   const item = await prisma.jobBooking.findFirst({ where: { id, sheetId, isDelete: 1 } });
   if (!item) throw new AppError('Không tìm thấy mục Job Book', 404);
   if (!isDepositBookingType(item.type)) throw new AppError('Chỉ dòng cược cont mới cần duyệt', 400);
@@ -433,7 +440,8 @@ export async function decideBookingApproval(sheetId: number, id: number, userId:
 }
 
 // Xóa mềm Job item (xóa luôn debit liên kết nếu có)
-export async function deleteJobBooking(sheetId: number, id: number) {
+export async function deleteJobBooking(sheetId: number, id: number, branch?: string) {
+  await requireSheet(sheetId, branch);
   const item = await prisma.jobBooking.findFirst({ where: { id, sheetId, isDelete: 1 } });
   if (!item) throw new AppError('Không tìm thấy mục Job Book', 404);
   await prisma.$transaction([
@@ -444,8 +452,8 @@ export async function deleteJobBooking(sheetId: number, id: number) {
 }
 
 // Tạo Job Order/Booking/DebitNote cho phiếu
-export async function createDebitNote(sheetId: number, input: DebitNoteInput & { alsoCreateBooking?: boolean; linkedBooking?: Record<string, unknown> }, userId?: number | null) {
-  await requireSheet(sheetId);
+export async function createDebitNote(sheetId: number, input: DebitNoteInput & { alsoCreateBooking?: boolean; linkedBooking?: Record<string, unknown> }, userId?: number | null, branch?: string) {
+  await requireSheet(sheetId, branch);
   const { alsoCreateBooking, linkedBooking, ...debitInput } = input;
   const createdByName = await userDisplayName(userId);
   const creator = userId != null ? { createdById: userId, createdByName } : {};
@@ -463,7 +471,8 @@ export async function createDebitNote(sheetId: number, input: DebitNoteInput & {
 }
 
 // Cập nhật Job item (đồng bộ sang booking liên kết nếu có)
-export async function updateDebitNote(sheetId: number, id: number, input: DebitNoteInput) {
+export async function updateDebitNote(sheetId: number, id: number, input: DebitNoteInput, branch?: string) {
+  await requireSheet(sheetId, branch);
   const item = await prisma.debitNote.findFirst({ where: { id, sheetId, isDelete: 1 } });
   if (!item) throw new AppError('Không tìm thấy mục Debit Note', 404);
   const { alsoCreateBooking: _also, linkedBooking: _linked, ...debitInput } = input as DebitNoteInput & { alsoCreateBooking?: boolean; linkedBooking?: unknown };
@@ -486,7 +495,8 @@ export async function updateDebitNote(sheetId: number, id: number, input: DebitN
 }
 
 // Xóa mềm Job item (xóa luôn booking liên kết nếu có)
-export async function deleteDebitNote(sheetId: number, id: number) {
+export async function deleteDebitNote(sheetId: number, id: number, branch?: string) {
+  await requireSheet(sheetId, branch);
   const item = await prisma.debitNote.findFirst({ where: { id, sheetId, isDelete: 1 } });
   if (!item) throw new AppError('Không tìm thấy mục Debit Note', 404);
   await prisma.$transaction([
