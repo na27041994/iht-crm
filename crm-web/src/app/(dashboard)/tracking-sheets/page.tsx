@@ -1,12 +1,12 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
-import { App, Button, Empty, Input, Popconfirm, Table, Tooltip, Typography } from 'antd';
+import { App, Button, Empty, Input, Popconfirm, Table, Tooltip, Typography, Upload } from 'antd';
 import { DeleteOutlined, DownloadOutlined, EditOutlined, PlusOutlined, PrinterOutlined, SearchOutlined, UploadOutlined } from '@ant-design/icons';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import dayjs from 'dayjs';
-import { apiDownload, apiFetch, saveBlob } from '@/lib/api';
+import { apiDownload, apiFetch, apiUploadDownload, saveBlob } from '@/lib/api';
 import { SlashRangePicker } from '@/components/SlashDatePicker';
 import { usePermission } from '@/hooks/usePermission';
 import dynamic from 'next/dynamic';
@@ -220,6 +220,7 @@ function TrackingSheetsContent() {
   // Xuất Excel các phiếu đã tích chọn
   const [exportingSelected, setExportingSelected] = useState(false);
   const [exportingOffset, setExportingOffset] = useState(false);
+  const [reexportingOffset, setReexportingOffset] = useState(false);
   async function handleExportSelected() {
     if (!selectedIds.length) return;
     setExportingSelected(true);
@@ -249,6 +250,21 @@ function TrackingSheetsContent() {
     } finally {
       setExportingOffset(false);
     }
+  }
+
+  // Đẩy ngược file bảng bù trừ `.xlsx` đã xuất/sửa -> output `.xlsx` mới NO-RECALC (không sửa/tính lại DB; dùng ID, không tick lại)
+  async function handleReexportOffsetFromFile(file: File) {
+    setReexportingOffset(true);
+    try {
+      const { blob } = await apiUploadDownload(`/tracking-sheets/offset-export-from-file`, file);
+      saveBlob(blob, `tong-bu-va-tra-new-${dayjs().format('YYYYMMDD-HHmmss')}.xlsx`);
+      message.success('Đã đẩy ngược bảng bù trừ và xuất file mới');
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Đẩy ngược file bù trừ thất bại');
+    } finally {
+      setReexportingOffset(false);
+    }
+    return Upload.LIST_IGNORE;
   }
 
   // Hàm openEdit: xử lý openEdit
@@ -318,6 +334,18 @@ function TrackingSheetsContent() {
             >
               Xuất bảng bù trừ{selectedIds.length ? ` (${selectedIds.length})` : ''}
             </Button>
+          )}
+          {canView && (
+            <Upload
+              accept=".xlsx"
+              showUploadList={false}
+              beforeUpload={(file) => handleReexportOffsetFromFile(file)}
+              disabled={reexportingOffset}
+            >
+              <Button icon={<UploadOutlined />} loading={reexportingOffset} block className="sm:!w-auto">
+                Đẩy ngược bù trừ / Xuất mới
+              </Button>
+            </Upload>
           )}
           {canView && (
             <Button icon={<DownloadOutlined />} onClick={() => setExportOpen(true)} block className="sm:!w-auto">
