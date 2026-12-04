@@ -33,7 +33,16 @@ export const trackingSheetRouter = Router();
 
 trackingSheetRouter.use(requireAuth);
 
-const upload = multer({ limits: { fileSize: 10 * 1024 * 1024 } });
+const upload = multer({
+  limits: { fileSize: 10 * 1024 * 1024 },
+  // chỉ chấp nhận file .xlsx (tránh upload rác / file không phải Excel)
+  fileFilter: (_req, file, cb) => {
+    const name = (file.originalname || '').toLowerCase();
+    const okName = name.endsWith('.xlsx');
+    const okMime = file.mimetype === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || file.mimetype === 'application/octet-stream';
+    cb(null, okName && okMime);
+  },
+});
 
 const importHistoryQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -57,7 +66,7 @@ trackingSheetRouter.post(
   requirePermission('tracking_sheet_import_history', 'create'),
   asyncHandler(async (req: AuthedRequest, res) => {
     if (!req.file) {
-      res.status(400).json({ error: 'Thiếu file Excel' });
+      res.status(400).json({ error: 'Thiếu file Excel (.xlsx) hợp lệ' });
       return;
     }
     // fetch full user info for display name
@@ -79,9 +88,28 @@ trackingSheetRouter.post(
         status: 'pending',
       },
     });
-    const data = await parseImportExcel(req.file.buffer);
-    const result = await createTrackingSheetsFromImport(data, req.user?.sub ?? 1, importLog.id);
-    res.json({ success: result.errors.length === 0, created: result.created, updated: result.updated, errors: result.errors, validationErrors: result.validationErrors, importLogId: importLog.id });
+    // parse + import bọc try/catch: file hỏng / không phải .xlsx / lỗi runtime
+    // KHÔNG để ImportLog kẹt 'pending'; đánh dấu 'failed' và trả lỗi rõ ràng.
+    try {
+      const data = await parseImportExcel(req.file.buffer);
+      const result = await createTrackingSheetsFromImport(data, req.user?.sub ?? 1, importLog.id);
+      res.json({
+        success: result.errors.length === 0,
+        created: result.created,
+        updated: result.updated,
+        errors: result.errors,
+        validationErrors: result.validationErrors,
+        applied: result.applied ?? [],
+        importLogId: importLog.id,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      await prisma.importLog.update({
+        where: { id: importLog.id },
+        data: { status: 'failed', errorDetails: message, completedAt: new Date() },
+      }).catch(() => null);
+      res.status(400).json({ error: 'Không đọc/xử lý được file Excel', detail: message, importLogId: importLog.id });
+    }
   })
 );
 

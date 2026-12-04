@@ -78,6 +78,8 @@ interface ImportResult {
   updated: number;
   errors: string[];
   validationErrors: ValidationError[];
+  // danh sách những gì ĐÃ ghi (để khi partial biết chính xác đã áp dụng gì)
+  applied?: string[];
 }
 
 // Hàm toNumber: xử lý toNumber
@@ -94,14 +96,20 @@ function toText(v: unknown): string | null {
   return s === '' ? null : s;
 }
 
+// Sentinel cho ngày KHÔNG hợp lệ (để validate, không nuốt im lặng thành null)
+const INVALID_DATE = new Date(NaN);
+
 // Hàm toDate: xử lý toDate
+// - trống -> null
+// - ngày hợp lệ -> Date
+// - ngày không hợp lệ -> INVALID_DATE (sẽ bị validation bắt, không lặng lẽ bỏ qua)
 function toDate(v: unknown): Date | null {
-  if (!v) return null;
-  if (v instanceof Date) return v;
+  if (v == null) return null;
+  if (v instanceof Date) return isNaN(v.getTime()) ? INVALID_DATE : v;
   const s = String(v).trim();
   if (!s) return null;
   const d = new Date(s);
-  return isNaN(d.getTime()) ? null : d;
+  return isNaN(d.getTime()) ? INVALID_DATE : d;
 }
 
 // Hàm toInt: xử lý toInt
@@ -136,12 +144,29 @@ const DEBIT_COLS: Record<string, number> = {
   currency: 6, quantity: 7, priceVnd: 8, taxRate: 9, priceUsd: 10, exchangeRate: 11,
 };
 
+// Chuẩn hóa giá trị cell ExcelJS:
+// - ô công thức -> kết quả (result)
+// - RichText -> chuỗi ghép
+// - hyperlink -> text
+// - còn lại trả nguyên
+function normalizeCellValue(cell: ExcelJS.Cell): unknown {
+  const v = cell.value as any;
+  if (v == null) return null;
+  if (v instanceof Date) return v;
+  if (typeof v === 'object') {
+    if ('result' in v) return v.result ?? null; // công thức
+    if ('richText' in v && Array.isArray(v.richText)) return v.richText.map((t: any) => t?.text ?? '').join(''); // RichText
+    if ('text' in v) return v.text ?? null; // hyperlink
+  }
+  return v;
+}
+
 // Hàm getCellValue: xử lý getCellValue
 function getCellValue(row: ExcelJS.Row, cols: Record<string, number>, key: string): unknown {
   const idx = cols[key];
   if (!idx) return null;
   const cell = row.getCell(idx);
-  return cell?.value ?? null;
+  return normalizeCellValue(cell);
 }
 
 // Validation functions
@@ -161,11 +186,11 @@ async function validateSheetRow(row: ImportSheetRow, rowNum: number): Promise<Va
     if (!user) errors.push({ row: rowNum, field: 'createdById', message: `Người tạo ID ${row.createdById} không tồn tại` });
   }
 
-  if (row.etaDate && !(row.etaDate instanceof Date) && isNaN(new Date(row.etaDate).getTime())) {
+  if (row.etaDate != null && isNaN(new Date(row.etaDate).getTime())) {
     errors.push({ row: rowNum, field: 'etaDate', message: 'Ngày ETA định dạng không hợp lệ (YYYY-MM-DD)' });
   }
 
-  if (row.declarationDate && !(row.declarationDate instanceof Date) && isNaN(new Date(row.declarationDate).getTime())) {
+  if (row.declarationDate != null && isNaN(new Date(row.declarationDate).getTime())) {
     errors.push({ row: rowNum, field: 'declarationDate', message: 'Ngày tờ khai định dạng không hợp lệ (YYYY-MM-DD)' });
   }
 
@@ -178,6 +203,12 @@ async function validateOrderRow(row: ImportOrderRow, rowNum: number): Promise<Va
 
   if (!row.type?.trim()) {
     errors.push({ row: rowNum, field: 'type', message: 'Loại không được để trống' });
+  }
+
+  // Người phụ trách (deliveryStaffId) nếu có phải tồn tại + đang hoạt động
+  if (row.deliveryStaffId) {
+    const user = await prisma.user.findUnique({ where: { id: row.deliveryStaffId, isActive: true } });
+    if (!user) errors.push({ row: rowNum, field: 'deliveryStaffId', message: `Người phụ trách ID ${row.deliveryStaffId} không tồn tại` });
   }
 
   return errors;
@@ -226,9 +257,12 @@ export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData
       const sheetNumberRaw = String(getCellValue(row, SHEET_COLS, 'sheetNumber') ?? '').trim();
       const containerNumberRaw = String(getCellValue(row, SHEET_COLS, 'containerNumber') ?? '').trim();
       const customerId = toInt(getCellValue(row, SHEET_COLS, 'customerId'));
-      // bỏ qua dòng hoàn toàn trống (kể cả mã phiếu)
-      const hasAny = sheetNumberRaw || containerNumberRaw || customerId || String(getCellValue(row, SHEET_COLS, 'fromLocation') ?? '').trim() || String(getCellValue(row, SHEET_COLS, 'toLocation') ?? '').trim() || String(getCellValue(row, SHEET_COLS, 'phanLuong') ?? '').trim() || String(getCellValue(row, SHEET_COLS, 'note') ?? '').trim();
-      if (!hasAny) return;
+      // bỏ qua dòng hoàn toàn trống; chỉ cần MỘT trong MỌI cột có dữ liệu là giữ dòng
+      const anyCell = Object.values(SHEET_COLS).some((idx) => {
+        const v = normalizeCellValue(row.getCell(idx));
+        return v != null && String(v).trim() !== '';
+      });
+      if (!anyCell) return;
       sheets.push({
         sheetNumber: sheetNumberRaw || null,
         containerNumber: containerNumberRaw || null,
@@ -342,18 +376,26 @@ async function resolveSheetId(
   return found ? found.id : null;
 }
 
-// Hàm nextSheetNumber: xử lý nextSheetNumber
+// Hàm nextSheetNumber: sinh mã JYYMMDD-NNN.
+// Sửa: lấy số thứ tự LỚN NHẤT theo prefix JYYMMDD- hiện có + 1 (không đếm mọi phiếu tạo hôm nay -> tránh đụng @unique sheetNumber).
+// Lưu ý: chưa đảm bảo tuyệt đối khi hai import song song; sheetNumber @unique sẽ chặn trùng ở DB,
+// hoàn toàn triệt để cần DB sequence/advisory lock hoặc retry khi gặp unique violation.
 async function nextSheetNumber(): Promise<string> {
   const now = new Date();
   const y = String(now.getFullYear()).slice(-2);
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const end = new Date(start.getTime() + 86400000);
-  const count = await prisma.trackingSheet.count({
-    where: { createdAt: { gte: start, lt: end } },
+  const prefix = `J${y}${m}${d}-`;
+  const rows = await prisma.trackingSheet.findMany({
+    where: { sheetNumber: { startsWith: prefix } },
+    select: { sheetNumber: true },
   });
-  return `J${y}${m}${d}-${String(count + 1).padStart(3, '0')}`;
+  let max = 0;
+  for (const r of rows) {
+    const n = parseInt(r.sheetNumber.slice(prefix.length), 10);
+    if (!isNaN(n)) max = Math.max(max, n);
+  }
+  return `${prefix}${String(max + 1).padStart(3, '0')}`;
 }
 
 // Hàm upsertTrackingSheet:
@@ -396,22 +438,23 @@ async function upsertTrackingSheet(
     invoiceNumber: row.invoiceNumber,
     phanLuong: row.phanLuong,
     note: row.note,
-    createdById: row.createdById ?? (defaultCreatedById || null),
     consignee: row.consignee,
     shipper: row.shipper,
     isDelete: 1,
   };
 
   if (existing) {
-    // sửa: giữ nguyên mã phiếu cũ
+    // sửa: giữ nguyên mã phiếu cũ; KHÔNG ghi đè createdById (người tạo gốc) khi ô trống
+    const updateData: Record<string, unknown> = { ...data };
+    if (row.createdById != null) updateData.createdById = row.createdById;
     const updated = await prisma.trackingSheet.update({
       where: { id: existing.id },
-      data,
+      data: updateData,
     });
     return { id: updated.id, action: 'updated' };
   } else {
     const created = await prisma.trackingSheet.create({
-      data: { ...data, sheetNumber: await nextSheetNumber() },
+      data: { ...data, createdById: row.createdById ?? (defaultCreatedById || null), sheetNumber: await nextSheetNumber() },
     });
     return { id: created.id, action: 'created' };
   }
@@ -563,9 +606,15 @@ export async function createTrackingSheetsFromImport(
 ): Promise<ImportResult> {
   const errors: string[] = [];
   const validationErrors: ValidationError[] = [];
+  const applied: string[] = []; // danh sách những gì ĐÃ ghi (trả về khi partial)
   let created = 0;
   let updated = 0;
   const createdSheets = new Map<number, number>(); // temp index -> real sheetId
+
+  // 0. sheet chính phải đúng tên "Phieu theo doi" và có dữ liệu (không sai tên im lặng)
+  if (data.sheets.length === 0) {
+    validationErrors.push({ row: 1, field: 'Phieu theo doi', message: 'Không tìm thấy sheet "Phieu theo doi" hoặc sheet không có dòng dữ liệu' });
+  }
 
   // 1. Validate all sheets first
   for (let i = 0; i < data.sheets.length; i++) {
@@ -602,7 +651,7 @@ export async function createTrackingSheetsFromImport(
         completedAt: new Date(),
       },
     });
-    return { created: 0, updated: 0, errors, validationErrors };
+    return { created: 0, updated: 0, errors, validationErrors, applied };
   }
 
   // 1. Upsert tracking sheets
@@ -614,6 +663,8 @@ export async function createTrackingSheetsFromImport(
       const result = await upsertTrackingSheet(row, tempIndex, defaultCreatedById);
       if (result) {
         createdSheets.set(tempIndex, result.id);
+        const label = row.sheetNumber || row.containerNumber || `dòng ${tempIndex}`;
+        applied.push(`Phiếu ${label}: ${result.action === 'created' ? 'tạo mới' : 'cập nhật'} (id=${result.id})`);
         if (result.action === 'created') created++;
         else updated++;
       }
@@ -632,6 +683,7 @@ export async function createTrackingSheetsFromImport(
     }
     try {
       const action = await upsertJobOrder(o, realId);
+      applied.push(`Job Order type="${o.type}" (sheetId=${realId}): ${action === 'created' ? 'tạo mới' : 'cập nhật'}`);
       if (action === 'created') created++;
       else updated++;
     } catch (e) {
@@ -648,6 +700,7 @@ export async function createTrackingSheetsFromImport(
     }
     try {
       const action = await upsertJobBooking(b, realId);
+      applied.push(`Job Booking type="${b.type}" (sheetId=${realId}): ${action === 'created' ? 'tạo mới' : 'cập nhật'}`);
       if (action === 'created') created++;
       else updated++;
     } catch (e) {
@@ -664,6 +717,7 @@ export async function createTrackingSheetsFromImport(
     }
     try {
       const action = await upsertDebitNote(d, realId);
+      applied.push(`Debit Note type="${d.type}" (sheetId=${realId}): ${action === 'created' ? 'tạo mới' : 'cập nhật'}`);
       if (action === 'created') created++;
       else updated++;
     } catch (e) {
@@ -684,7 +738,7 @@ export async function createTrackingSheetsFromImport(
     },
   });
 
-  return { created, updated, errors, validationErrors };
+  return { created, updated, errors, validationErrors, applied };
 }
 
 export { ParsedImportData };
