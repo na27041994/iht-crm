@@ -25,7 +25,7 @@ import {
   updateDebitNote,
   deleteDebitNote,
 } from './trackingSheet.service.js';
-import { buildTrackingSheetsWorkbook, buildTrackingSheetsLandscapeWorkbook, buildTrackingSheetsOffsetWorkbook, buildJobsWorkbook, buildImportTemplateWorkbook, reexportOffsetWorkbookFromUploaded } from './trackingSheet.export.js';
+import { buildTrackingSheetsWorkbook, buildTrackingSheetsLandscapeWorkbook, buildTrackingSheetsOffsetWorkbook, buildJobsWorkbook, buildImportTemplateWorkbook, extractOffsetSheetIdsFromWorkbook } from './trackingSheet.export.js';
 import { parseImportExcel, createTrackingSheetsFromImport } from './trackingSheet.import.js';
 import { prisma } from '../../lib/prisma.js';
 
@@ -345,8 +345,8 @@ trackingSheetRouter.get(
   }),
 );
 
-// Up ngược bảng bù trừ NO-RECALC: upload `tong-bu-va-tra.xlsx` -> output `.xlsx` mới, KHÔNG đọc/sửa/tính lại DB, KHÔNG POST /import-excel.
-// Đảm bảo cột `ID` (TrackingSheet.id) để sau này dùng ID, không phải `mã phiếu` (sheetNumber); `Tong bu va tra`.preserve mọi giá trị.
+// Đẩy ngược bảng bù trừ: upload `tong-bu-va-tra.xlsx` -> đọc cột `ID` -> query READ-ONLY `TrackingSheet` -> xuất file mới.
+// Không ghi/sửa/tính lại DB, không `POST /import-excel`; chỉ đọc DB để build lại `Tong bu va tra` + `Chi tiet Job Order`.
 trackingSheetRouter.post(
   '/offset-export-from-file',
   upload.single('file'),
@@ -356,9 +356,24 @@ trackingSheetRouter.post(
       res.status(400).json({ error: 'Thiếu file Excel (.xlsx)' });
       return;
     }
-    const buffer = await reexportOffsetWorkbookFromUploaded(req.file.buffer);
+
+    const ids = await extractOffsetSheetIdsFromWorkbook(req.file.buffer);
+    const sheets = await getTrackingSheetsByIds(ids, req.user?.branch);
+    if (!sheets.length) {
+      res.status(404).json({ error: 'Không tìm thấy phiếu theo dõi nào theo ID trong file (có thể đã bị xóa hoặc không thuộc chi nhánh)' });
+      return;
+    }
+
+    // Giữ đúng thứ tự phiếu như trong file upload; bỏ các ID không tìm thấy
+    const byId = new Map(sheets.map((s) => [s.id, s]));
+    const ordered = ids.map((id) => byId.get(id)).filter((s): s is (typeof sheets)[number] => Boolean(s));
+    const missingIds = ids.filter((id) => !byId.has(id));
+
+    const buffer = await buildTrackingSheetsOffsetWorkbook(ordered, missingIds);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="tong-bu-va-tra-new.xlsx"');
+    res.setHeader('X-Found-Count', String(ordered.length));
+    if (missingIds.length) res.setHeader('X-Missing-Ids', missingIds.join(','));
     res.send(buffer);
   }),
 );

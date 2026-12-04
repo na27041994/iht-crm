@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { vndText } from '../../lib/money.js';
+import { AppError } from '../../middleware/error.js';
 import type { TrackingSheetWithRelations } from './trackingSheet.service.js';
 import type { Prisma } from '@prisma/client';
 
@@ -828,7 +829,7 @@ export async function buildTrackingSheetsLandscapeWorkbook(sheets: TrackingSheet
 }
 
 // HA�m buildTrackingSheetsOffsetWorkbook: xuat bang tong bu va tra (chi Job Order)
-export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWithRelations[]): Promise<Buffer> {
+export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWithRelations[], missingIds: number[] = []): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'I.H.T Logistics';
   wb.created = new Date();
@@ -915,28 +916,45 @@ export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWit
     }
   }
 
+  // Nếu có ID trong file upload nhưng không tìm thấy phiếu trong DB (đã xóa/sai chi nhánh), liệt kê để người dùng biết
+  if (missingIds.length) {
+    const wsMissing = wb.addWorksheet('ID khong tim thay');
+    wsMissing.columns = [{ header: 'ID', key: 'id', width: 12 }];
+    for (const id of missingIds) wsMissing.addRow({ id });
+  }
+
   const buffer = await wb.xlsx.writeBuffer();
   return Buffer.from(buffer);
 }
 
-// Round-trip NO-RECALC: upload `tong-bu-va-tra.xlsx` -> output file mới, giữ nguyên mọi giá trị.
-// Không đọc DB, không `POST /import-excel`, không sửa DB, không tính lại jobTotal/advancePaid/diff/totals.
-// Đảm bảo có cột `ID` (TrackingSheet.id) để sau này đẩy ngược bằng ID, không phải tìm `mã phiếu` (sheetNumber).
-export async function reexportOffsetWorkbookFromUploaded(buffer: Buffer): Promise<Buffer> {
+// Đọc danh sách ID phiếu (TrackingSheet.id) từ sheet `Tong bu va tra` của file bảng bù trừ đã xuất.
+// Chỉ đọc file upload, KHÔNG đọc/sửa DB, KHÔNG suy ID từ `mã phiếu`/sheetNumber.
+// File phải có cột header `ID` (file xuất từ bản có cột ID); bỏ qua dòng TỔNG CỘNG (ô ID trống).
+export async function extractOffsetSheetIdsFromWorkbook(buffer: Buffer): Promise<number[]> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer as any);
   const ws = wb.getWorksheet('Tong bu va tra');
-  if (!ws) throw new Error('Không tìm thấy sheet "Tong bu va tra" trong file bảng bù trừ');
+  if (!ws) throw new AppError('Không tìm thấy sheet "Tong bu va tra" trong file bảng bù trừ', 400);
 
-  const firstHeader = String(ws.getCell(1, 1).value ?? '').trim();
-  if (firstHeader !== 'ID') {
-    const rowCount = ws.rowCount;
-    const idColumn: Array<string | number> = new Array(rowCount).fill('');
-    idColumn[0] = 'ID';
-    // file cũ không có ID -> để trống, KHÔNG suy `id` từ `mã phiếu`/sheetNumber
-    ws.spliceColumns(1, 0, idColumn);
+  let idCol = 0;
+  ws.getRow(1).eachCell({ includeEmpty: false }, (cell, col) => {
+    if (String(cell.text ?? '').trim().toUpperCase() === 'ID') idCol = col;
+  });
+  if (!idCol) {
+    throw new AppError('File bảng bù trừ không có cột ID. Hãy xuất lại bảng bù trừ từ hệ thống để có cột ID rồi đẩy ngược.', 400);
   }
 
-  const out = await wb.xlsx.writeBuffer();
-  return Buffer.from(out);
+  const ids: number[] = [];
+  ws.eachRow({ includeEmpty: false }, (row, rowNum) => {
+    if (rowNum === 1) return;
+    const n = Number(String(row.getCell(idCol).text ?? '').trim());
+    if (Number.isInteger(n) && n > 0) ids.push(n);
+  });
+
+  const unique = [...new Set(ids)];
+  if (!unique.length) {
+    throw new AppError('Không tìm thấy ID phiếu nào trong file bảng bù trừ. Kiểm tra lại cột ID.', 400);
+  }
+  // Giới hạn giống endpoint xuất bảng bù trừ hiện tại (tối đa 1000 phiếu)
+  return unique.slice(0, 1000);
 }
