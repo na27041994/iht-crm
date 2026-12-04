@@ -197,12 +197,27 @@ export default function AdvanceVouchersPage() {
               </Link>
             ),
           },
-          { title: 'Loại', dataIndex: 'type', width: 130, render: (v: string) => <Tag color="blue">{v}</Tag> },
+          {
+            title: 'Loại',
+            dataIndex: 'type',
+            width: 220,
+            ellipsis: true,
+            render: (v: string) => (
+              <Tooltip title={v}>
+                <Tag
+                  color="blue"
+                  style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block', verticalAlign: 'middle' }}
+                >
+                  {v}
+                </Tag>
+              </Tooltip>
+            ),
+          },
           {
             title: 'Ngày tạo',
             dataIndex: 'advanceDate',
-            width: 100,
-            render: (v: string) => new Date(v).toLocaleDateString('vi-VN'),
+            width: 120,
+            render: (v: string) => <span style={{ whiteSpace: 'nowrap' }}>{new Date(v).toLocaleDateString('vi-VN')}</span>,
           },
           { title: 'NV tạo', width: 130, render: (_: unknown, r: AdvanceVoucher) => r.createdBy?.fullName ?? '-' },
           { title: 'NV ứng tiền', width: 130, render: (_: unknown, r: AdvanceVoucher) => r.advanceStaff?.fullName ?? r.createdBy?.fullName ?? '-' },
