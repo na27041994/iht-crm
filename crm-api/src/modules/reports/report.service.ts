@@ -33,7 +33,7 @@ export type RefundGroup = {
 const REFUND_ROWS = Prisma.sql`
   SELECT jb."sheetId", 'booking' AS source, jb.id AS "rowId", jb.type, jb.description,
     COALESCE(jb.total, jb."afterTaxAmount", jb."pretaxAmount", 0)::float8 AS amount,
-    COALESCE(s."etaDate", s."createdAt"::date) AS d,
+    s."createdAt"::date AS d,
     s."sheetNumber", s."customerId", s."carrierId", s."agentId", s.branch,
     cu."companyName", cu."customerName", cu."code" AS "customerCode",
     ca."carrierName", ca."companyName" AS "carrierCompanyName",
@@ -47,7 +47,7 @@ const REFUND_ROWS = Prisma.sql`
   UNION ALL
   SELECT jo."sheetId", 'order', jo.id, jo.type, jo.description,
     COALESCE(jo."portAmt", 0)::float8,
-    COALESCE(s."etaDate", s."createdAt"::date),
+    s."createdAt"::date,
     s."sheetNumber", s."customerId", s."carrierId", s."agentId", s.branch,
     cu."companyName", cu."customerName", cu."code" AS "customerCode",
     ca."carrierName", ca."companyName" AS "carrierCompanyName",
@@ -398,8 +398,9 @@ const LIFTING_PATTERN = `(description ILIKE ${'%nâng hạ%'} OR description ILI
 const LIFTING_ROWS = Prisma.sql`
   SELECT jb."sheetId", 'booking' AS source, jb.id AS "rowId", jb.type, jb.description,
     COALESCE(jb.total, jb."afterTaxAmount", jb."pretaxAmount", 0)::float8 AS amount,
-    COALESCE(s."etaDate", s."createdAt"::date) AS d,
+    s."createdAt"::date AS d,
     s."sheetNumber", s."customerId", s.branch,
+    NULL::int AS "carrierId", NULL::int AS "agentId",
     cu."companyName", cu."customerName"
   FROM job_bookings jb
   JOIN tracking_sheets s ON s.id = jb."sheetId" AND s."isDelete" = 1
@@ -408,8 +409,9 @@ const LIFTING_ROWS = Prisma.sql`
   UNION ALL
   SELECT jo."sheetId", 'order', jo.id, jo.type, jo.description,
     COALESCE(jo."portAmt", 0)::float8,
-    COALESCE(s."etaDate", s."createdAt"::date),
+    s."createdAt"::date,
     s."sheetNumber", s."customerId", s.branch,
+    NULL::int AS "carrierId", NULL::int AS "agentId",
     cu."companyName", cu."customerName"
   FROM job_orders jo
   JOIN tracking_sheets s ON s.id = jo."sheetId" AND s."isDelete" = 1
@@ -423,6 +425,7 @@ const DEBIT_ROWS = Prisma.sql`
   SELECT dn.id AS "rowId", dn.type, dn.description, dn."invoiceNumber", dn."total"::float8 AS amount,
     s."createdAt"::date AS d,
     s.id AS "sheetId", s."sheetNumber", s."customerId", s.branch,
+    NULL::int AS "carrierId", NULL::int AS "agentId",
     cu."companyName", cu."customerName", cu."code" AS "customerCode",
     dn.currency, dn."quantity"::float8 AS quantity, dn."taxRate"::float8 AS "taxRate"
   FROM debit_notes dn
@@ -825,9 +828,7 @@ export async function getLiftingSheets(opts: {
       end.setHours(23, 59, 59, 999);
       dateCond.lte = end;
     }
-    andConditions.push({
-      OR: [{ etaDate: dateCond }, { AND: [{ etaDate: null }, { createdAt: dateCond }] }],
-    });
+    andConditions.push({ createdAt: dateCond });
   }
   if (andConditions.length) where.AND = andConditions;
 

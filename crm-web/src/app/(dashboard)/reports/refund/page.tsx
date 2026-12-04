@@ -178,7 +178,7 @@ export default function RefundReportPage() {
           Báo cáo hoàn phí (Refund)
         </Typography.Title>
         <Typography.Text type="secondary">
-          Tổng hợp hoàn phí theo khách hàng và loại — lọc theo ngày ETA phiếu (nếu trống lấy ngày tạo phiếu) và loại refund
+          Tổng hợp hoàn phí theo khách hàng và loại — lọc theo ngày tạo phiếu và loại refund
         </Typography.Text>
       </div>
 
