@@ -25,7 +25,7 @@ import {
   updateDebitNote,
   deleteDebitNote,
 } from './trackingSheet.service.js';
-import { buildTrackingSheetsWorkbook, buildTrackingSheetsLandscapeWorkbook, buildTrackingSheetsOffsetWorkbook, buildJobsWorkbook, buildImportTemplateWorkbook } from './trackingSheet.export.js';
+import { buildTrackingSheetsWorkbook, buildTrackingSheetsLandscapeWorkbook, buildTrackingSheetsOffsetWorkbook, buildJobsWorkbook, buildImportTemplateWorkbook, reexportOffsetWorkbookFromUploaded } from './trackingSheet.export.js';
 import { parseImportExcel, createTrackingSheetsFromImport } from './trackingSheet.import.js';
 import { prisma } from '../../lib/prisma.js';
 
@@ -341,6 +341,24 @@ trackingSheetRouter.get(
     const buffer = await buildTrackingSheetsOffsetWorkbook(sheets);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="tong-bu-va-tra.xlsx"');
+    res.send(buffer);
+  }),
+);
+
+// Up ngược bảng bù trừ NO-RECALC: upload `tong-bu-va-tra.xlsx` -> output `.xlsx` mới, KHÔNG đọc/sửa/tính lại DB, KHÔNG POST /import-excel.
+// Đảm bảo cột `ID` (TrackingSheet.id) để sau này dùng ID, không phải `mã phiếu` (sheetNumber); `Tong bu va tra`.preserve mọi giá trị.
+trackingSheetRouter.post(
+  '/offset-export-from-file',
+  upload.single('file'),
+  requirePermission('tracking_sheet_list', 'view'),
+  asyncHandler(async (req: AuthedRequest, res) => {
+    if (!req.file) {
+      res.status(400).json({ error: 'Thiếu file Excel (.xlsx)' });
+      return;
+    }
+    const buffer = await reexportOffsetWorkbookFromUploaded(req.file.buffer);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="tong-bu-va-tra-new.xlsx"');
     res.send(buffer);
   }),
 );

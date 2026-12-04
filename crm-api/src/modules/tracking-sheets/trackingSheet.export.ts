@@ -835,6 +835,7 @@ export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWit
 
   const ws = wb.addWorksheet('Tong bu va tra');
   ws.columns = [
+    { header: 'ID', key: 'id', width: 12 },
     { header: 'Mã phiếu', key: 'sheetNumber', width: 16 },
     { header: 'Khách hàng', key: 'customer', width: 30 },
     { header: 'Số lượng container', key: 'containerQuantity', width: 16 },
@@ -868,6 +869,7 @@ export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWit
       conclusion = 'Không phát sinh (đã bù trừ đủ)';
     }
     ws.addRow({
+      id: s.id,
       sheetNumber: s.sheetNumber,
       customer: s.customer ? (s.customer.companyName || s.customer.customerName || '') : '',
       containerQuantity: (s as any).containerQuantity ?? '',
@@ -894,6 +896,7 @@ export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWit
       .reduce((a: number, v: any) => a + ((v.items ?? []) as any[]).filter((it: any) => it.kind !== 'Giảm trừ').reduce((b: number, it: any) => b + Number(it.amount ?? 0), 0), 0) / 100 * 100,
   ) / 100), 0);
   const totalRow = ws.addRow({
+    id: '',
     sheetNumber: 'TỔNG CỘNG',
     customer: '',
     containerQuantity: '',
@@ -914,4 +917,26 @@ export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWit
 
   const buffer = await wb.xlsx.writeBuffer();
   return Buffer.from(buffer);
+}
+
+// Round-trip NO-RECALC: upload `tong-bu-va-tra.xlsx` -> output file mới, giữ nguyên mọi giá trị.
+// Không đọc DB, không `POST /import-excel`, không sửa DB, không tính lại jobTotal/advancePaid/diff/totals.
+// Đảm bảo có cột `ID` (TrackingSheet.id) để sau này đẩy ngược bằng ID, không phải tìm `mã phiếu` (sheetNumber).
+export async function reexportOffsetWorkbookFromUploaded(buffer: Buffer): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer as any);
+  const ws = wb.getWorksheet('Tong bu va tra');
+  if (!ws) throw new Error('Không tìm thấy sheet "Tong bu va tra" trong file bảng bù trừ');
+
+  const firstHeader = String(ws.getCell(1, 1).value ?? '').trim();
+  if (firstHeader !== 'ID') {
+    const rowCount = ws.rowCount;
+    const idColumn: Array<string | number> = new Array(rowCount).fill('');
+    idColumn[0] = 'ID';
+    // file cũ không có ID -> để trống, KHÔNG suy `id` từ `mã phiếu`/sheetNumber
+    ws.spliceColumns(1, 0, idColumn);
+  }
+
+  const out = await wb.xlsx.writeBuffer();
+  return Buffer.from(out);
 }
