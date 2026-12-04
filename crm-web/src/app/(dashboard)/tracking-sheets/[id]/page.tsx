@@ -197,11 +197,11 @@ export default function TrackingSheetDetailPage({ params }: { params: Promise<{ 
   const totalRefundIn = useMemo(() => (sheet?.jobBookings ?? []).filter((r) => isRefundBookingType((r as any).type) && Number((r as any).total ?? 0) < 0).reduce((s, r) => s + Number((r as any).total ?? 0), 0), [sheet]);
   const totalRefundOut = useMemo(() => (sheet?.jobBookings ?? []).filter((r) => isRefundBookingType((r as any).type) && Number((r as any).total ?? 0) > 0).reduce((s, r) => s + Number((r as any).total ?? 0), 0), [sheet]);
   const totalDebit = useMemo(() => (sheet?.debitNotes ?? []).reduce((s, r) => s + Number((r as any).total ?? 0), 0), [sheet]);
-  // Tổng tạm ứng chỉ tính khoản Chi (không trừ Giảm trừ), chỉ phiếu Chi tạm ứng
+  // Tổng tạm ứng chỉ tính khoản Chi (không trừ Giảm trừ), chỉ phiếu đề nghị tạm ứng (có Job)
   const totalTamUng = useMemo(() => {
     const vouchers = sheet?.advanceVouchers ?? [];
     return vouchers
-      .filter((v) => v.type === 'Chi tạm ứng')
+      .filter((v) => v.type === 'Phiếu đề nghị tạm ứng (có Job)')
       .reduce((sum, v) => sum + (v.items ?? []).filter((it: any) => it.kind !== 'Giảm trừ').reduce((s, it: any) => s + Number(it.amount ?? 0), 0), 0);
   }, [sheet]);
 

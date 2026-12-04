@@ -41,7 +41,7 @@ export default function AdvanceVoucherApprovalActions({ voucher, onChanged, size
     getMeId().then(setMeId).catch(() => {});
   }, []);
 
-  if (voucher.type !== 'Chi trực tiếp') return null;
+  if (voucher.type !== 'Phiếu đề nghị thanh toán') return null;
 
   const status = voucher.approvalStatus;
   const canApprove = can('advance_voucher', 'approve');

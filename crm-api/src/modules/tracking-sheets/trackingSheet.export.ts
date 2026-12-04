@@ -464,7 +464,7 @@ function debitSheetTotals(s: any): { vat: number; total: number; tamUng: number;
   const tamUng =
     Math.round(
       ((s.advanceVouchers ?? []) as any[])
-        .filter((v) => v.type === 'Chi tạm ứng')
+        .filter((v) => v.type === 'Phiếu đề nghị tạm ứng (có Job)')
         .reduce(
           (sum, v) => sum + ((v.items ?? []) as any[]).filter((it: any) => it.kind !== 'Giảm trừ').reduce((a, it: any) => a + Number(it.amount ?? 0), 0),
           0,
@@ -850,7 +850,7 @@ export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWit
     const jobTotal = (s.jobOrders ?? []).reduce((sum: number, o: any) => sum + Number(o.portAmt ?? 0) / MONEY_SCALE, 0);
     const advancePaid = Math.round(
       ((s.advanceVouchers ?? []) as any[])
-        .filter((v) => v.type === 'Chi tạm ứng')
+        .filter((v) => v.type === 'Phiếu đề nghị tạm ứng (có Job)')
         .reduce(
           (sum, v) => sum + ((v.items ?? []) as any[]).filter((it: any) => it.kind !== 'Giảm trừ').reduce((a, it: any) => a + Number(it.amount ?? 0), 0),
           0,
@@ -882,7 +882,7 @@ export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWit
     const jobTotal = ((s as any).jobOrders ?? []).reduce((a: number, o: any) => a + Number(o.portAmt ?? 0) / MONEY_SCALE, 0);
     const advancePaid = Math.round(
       (((s as any).advanceVouchers ?? []) as any[])
-        .filter((v: any) => v.type === 'Chi tạm ứng')
+        .filter((v: any) => v.type === 'Phiếu đề nghị tạm ứng (có Job)')
         .reduce((a: number, v: any) => a + ((v.items ?? []) as any[]).filter((it: any) => it.kind !== 'Giảm trừ').reduce((b: number, it: any) => b + Number(it.amount ?? 0), 0), 0) / 100 * 100,
     ) / 100;
     return sum + Math.round((advancePaid - jobTotal) * 100) / 100;
@@ -890,7 +890,7 @@ export async function buildTrackingSheetsOffsetWorkbook(sheets: TrackingSheetWit
   const totalJob = sheets.reduce((sum, s) => sum + ((s as any).jobOrders ?? []).reduce((a: number, o: any) => a + Number(o.portAmt ?? 0) / MONEY_SCALE, 0), 0);
   const totalAdvance = sheets.reduce((sum, s) => sum + (Math.round(
     (((s as any).advanceVouchers ?? []) as any[])
-      .filter((v: any) => v.type === 'Chi tạm ứng')
+      .filter((v: any) => v.type === 'Phiếu đề nghị tạm ứng (có Job)')
       .reduce((a: number, v: any) => a + ((v.items ?? []) as any[]).filter((it: any) => it.kind !== 'Giảm trừ').reduce((b: number, it: any) => b + Number(it.amount ?? 0), 0), 0) / 100 * 100,
   ) / 100), 0);
   const totalRow = ws.addRow({

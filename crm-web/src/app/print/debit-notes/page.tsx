@@ -217,10 +217,10 @@ function JobDebitBlock({ sheet }: { sheet: SheetWithDebits }) {
   });
   totalVat = Math.round(totalVat * 100) / 100;
   totalAmt = Math.round(totalAmt * 100) / 100;
-  // CHI HỘ = tổng tạm ứng (Chi tạm ứng, chỉ khoản Chi)
+  // CHI HỘ = tổng tạm ứng (Phiếu đề nghị tạm ứng (có Job), chỉ khoản Chi)
   const tamUng = Math.round(
     (sheet.advanceVouchers ?? [])
-      .filter((v) => v.type === 'Chi tạm ứng')
+      .filter((v) => v.type === 'Phiếu đề nghị tạm ứng (có Job)')
       .reduce(
         (sum, v) => sum + (v.items ?? []).filter((it: any) => it.kind !== 'Giảm trừ').reduce((s, it: any) => s + Number(it.amount ?? 0), 0),
         0,

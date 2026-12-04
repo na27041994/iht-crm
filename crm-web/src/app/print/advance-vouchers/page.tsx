@@ -1,5 +1,5 @@
 'use client';
-// Trang in Phiếu chi trực tiếp khớp mẫu cũ: header PHIẾU CHI TRỰC TIẾP / bảng thông tin 4 hàng / bảng tiền + tổng / 6 ô ký. Dùng batch?ids=.
+// Trang in Phiếu đề nghị thanh toán (old Chi trực tiếp) khớp mẫu cũ: header PHIẾU ĐỀ NGHỊ THANH TOÁN / bảng thông tin 4 hàng / bảng tiền + tổng / 6 ô ký. Dùng batch?ids=.
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button, Select } from 'antd';
@@ -63,19 +63,19 @@ function fmtMoney(v: string | number | null | undefined) {
   return Number.isNaN(n) ? '0' : (n / MONEY_SCALE).toLocaleString('vi-VN');
 }
 
-// Solution A: dropdown trước khi in đổi TITLE phiếu chi tạm ứng -> Phiếu thu / Phiếu chi
-// Chỉ lúc in, KHÔNG sửa v.type trong DB, KHÔNG đổi subtitle, KHÔNG đè phiếu chi trực tiếp.
-type TitleMode = 'default' | 'phieu_thu' | 'phieu_chi';
+// Solution A: dropdown trước khi in đổi TITLE phiếu chi tạm ứng -> Phiếu bù tiền tạm ứng / Phiếu hoàn tiền tạm ứng
+// Chỉ lúc in, KHÔNG sửa v.type trong DB, KHÔNG đổi subtitle, KHÔNG đè phiếu đề nghị thanh toán. (Không đụng ReceiptVoucher 'Phiếu thu'.)
+type TitleMode = 'default' | 'phieu_bu_tien_tam_ung' | 'phieu_hoan_tien_tam_ung';
 
-const TITLE_OVERRIDE: Record<'phieu_thu' | 'phieu_chi', string> = {
-  phieu_thu: 'PHIẾU THU',
-  phieu_chi: 'PHIẾU CHI',
+const TITLE_OVERRIDE: Record<'phieu_bu_tien_tam_ung' | 'phieu_hoan_tien_tam_ung', string> = {
+  phieu_bu_tien_tam_ung: 'PHIẾU BÙ TIỀN TẠM ỨNG', // title phiếu thu -> phiếu bù tiền tạm ứng
+  phieu_hoan_tien_tam_ung: 'PHIẾU HOÀN TIỀN TẠM ỨNG', // title Phiếu chi -> Phiếu hoàn tiền tạm ứng
 };
 
 const TITLE_MODE_OPTIONS: { value: TitleMode; label: string }[] = [
   { value: 'default', label: 'Mặc định (Phiếu chi tạm ứng)' },
-  { value: 'phieu_thu', label: 'Phiếu thu' },
-  { value: 'phieu_chi', label: 'Phiếu chi' },
+  { value: 'phieu_bu_tien_tam_ung', label: 'Phiếu bù tiền tạm ứng' }, // old Phiếu thu / phiếu thu
+  { value: 'phieu_hoan_tien_tam_ung', label: 'Phiếu hoàn tiền tạm ứng' }, // old Phiếu chi / phiếu chi
 ];
 
 // Component in một phiếu (layout khớp mẫu cũ)
@@ -93,9 +93,16 @@ function VoucherDocument({ v, titleMode = 'default' }: { v: AdvanceVoucher; titl
   const sheetNo = v.sheet?.sheetNumber ?? '';
 
   const typeUpper = (v.type || '').toUpperCase();
-  const isTrucTiep = typeUpper.includes('TRỰC TIẾP');
-  const defaultTitle = isTrucTiep ? 'PHIẾU CHI TRỰC TIẾP' : typeUpper.includes('TẠM ỨNG') ? (v.type === 'Phiếu tạm ứng' ? 'PHIẾU TẠM ỨNG' : 'PHIẾU CHI TẠM ỨNG') : `PHIẾU ${typeUpper || 'CHI'}`;
-  // Solution A: chỉ đè title khi chọn Phiếu thu/Phiếu chi; không đè phiếu chi trực tiếp
+  const isTrucTiep = v.type === 'Phiếu đề nghị thanh toán' || typeUpper.includes('TRỰC TIẾP') || typeUpper.includes('THANH TOÁN');
+  // type rename: Phiếu đề nghị thanh toán (old Chi trực tiếp); Phiếu đề nghị tạm ứng (có Job) (old Chi tạm ứng); Phiếu đề nghị tạm ứng (old Phiếu tạm ứng)
+  const defaultTitle = isTrucTiep
+    ? 'PHIẾU ĐỀ NGHỊ THANH TOÁN'
+    : v.type === 'Phiếu đề nghị tạm ứng'
+      ? 'PHIẾU ĐỀ NGHỊ TẠM ỨNG'
+      : typeUpper.includes('TẠM ỨNG')
+        ? 'PHIẾU ĐỀ NGHỊ TẠM ỨNG (CÓ JOB)'
+        : `PHIẾU ${typeUpper || 'CHI'}`;
+  // Solution A: chỉ đè title khi chọn Phiếu bù tiền tạm ứng/Phiếu hoàn tiền tạm ứng; không đè phiếu đề nghị thanh toán
   const title = !isTrucTiep && titleMode !== 'default' ? TITLE_OVERRIDE[titleMode] : defaultTitle;
   const subtitle = isTrucTiep ? 'APPLICANT' : 'ADVANCE PAYMENT';
 

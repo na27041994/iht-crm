@@ -246,7 +246,7 @@ async function main() {
     where: { id: 1 },
     update: {
       sheetId: sheet.id,
-      type: 'Chi tạm ứng',
+      type: 'Phiếu đề nghị tạm ứng (có Job)',
       advanceDate: new Date('2026-08-19'),
       currency: 'VND',
       customerId: customer.id,
@@ -260,7 +260,7 @@ async function main() {
       id: 1,
       advanceNo: '260819001',
       sheetId: sheet.id,
-      type: 'Chi tạm ứng',
+      type: 'Phiếu đề nghị tạm ứng (có Job)',
       advanceDate: new Date('2026-08-19'),
       currency: 'VND',
       customerId: customer.id,

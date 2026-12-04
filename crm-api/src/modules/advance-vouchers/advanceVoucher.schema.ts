@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-export const advanceTypes = ['Chi tạm ứng', 'Phiếu tạm ứng', 'Chi trực tiếp'] as const;
+// Loại phiếu (AdvanceVoucher.type, lưu DB). 
+// - Phiếu đề nghị thanh toán: old 'Chi trực tiếp'
+// - Phiếu đề nghị tạm ứng (có Job): old 'Chi tạm ứng'
+// - Phiếu đề nghị tạm ứng: old 'Phiếu tạm ứng'
+// Tên feature vẫn 'Phiếu chi tạm ứng'. (Không phải type.)
+export const ADVANCE_TYPE_WITH_JOB = 'Phiếu đề nghị tạm ứng (có Job)' as const;
+export const advanceTypes = ['Phiếu đề nghị thanh toán', ADVANCE_TYPE_WITH_JOB, 'Phiếu đề nghị tạm ứng'] as const;
 
 export const advanceVoucherSchema = z.object({
   sheetId: z.number().int().optional().nullable(),
@@ -15,9 +21,9 @@ export const advanceVoucherSchema = z.object({
   note: z.string().optional().nullable(),
   advanceStaffId: z.number().int().optional().nullable(),
 }).superRefine((data, ctx) => {
-  // Chỉ "Chi tạm ứng" bắt buộc chọn Job, "Phiếu tạm ứng" không bắt buộc
-  if (data.type === 'Chi tạm ứng' && (data.sheetId == null)) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sheetId'], message: 'Chi tạm ứng bắt buộc phải chọn Job' });
+  // 'Phiếu đề nghị tạm ứng (có Job)' (old 'Chi tạm ứng') bắt buộc chọn mã phiếu theo dõi (sheetNumber/TrackingSheet) + sheetId; các loại khác không bắt buộc
+  if (data.type === ADVANCE_TYPE_WITH_JOB && (data.sheetId == null)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sheetId'], message: 'Phiếu đề nghị tạm ứng (có Job) bắt buộc phải chọn mã phiếu theo dõi' });
   }
 });
 

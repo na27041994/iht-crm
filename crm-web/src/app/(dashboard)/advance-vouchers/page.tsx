@@ -242,7 +242,7 @@ export default function AdvanceVouchersPage() {
             width: 320,
             render: (_: unknown, r: AdvanceVoucher) => {
               const editable =
-                r.type !== 'Chi trực tiếp' || r.approvalStatus === 'draft' || r.approvalStatus === 'rejected';
+                r.type !== 'Phiếu đề nghị thanh toán' || r.approvalStatus === 'draft' || r.approvalStatus === 'rejected';
               return (
                 <div className="flex flex-wrap items-center gap-1">
                   <AdvanceVoucherApprovalActions

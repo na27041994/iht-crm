@@ -37,7 +37,7 @@ interface ListResponse {
   totalPages: number;
 }
 
-const ADVANCE_TYPES = ['Chi tạm ứng', 'Phiếu tạm ứng', 'Chi trực tiếp'] as const;
+const ADVANCE_TYPES = ['Phiếu đề nghị thanh toán', 'Phiếu đề nghị tạm ứng (có Job)', 'Phiếu đề nghị tạm ứng'] as const;
 
 export default function AdvanceVoucherReportPage() {
   const { message } = App.useApp();
@@ -164,7 +164,7 @@ export default function AdvanceVoucherReportPage() {
 
   const columns: ColumnsType<AdvanceVoucher> = [
     { title: 'Số phiếu', dataIndex: 'advanceNo', width: 140, render: (v: string) => <span className="font-medium">{v}</span> },
-    { title: 'Loại', dataIndex: 'type', width: 140, render: (v: string) => <Tag color={v.includes('Chi trực tiếp') ? 'green' : 'blue'}>{v}</Tag> },
+    { title: 'Loại', dataIndex: 'type', width: 140, render: (v: string) => <Tag color={v.includes('Phiếu đề nghị thanh toán') ? 'green' : 'blue'}>{v}</Tag> },
     {
       title: 'Ngày chi',
       dataIndex: 'advanceDate',
@@ -203,7 +203,7 @@ export default function AdvanceVoucherReportPage() {
         <Typography.Title level={3} style={{ margin: 0 }}>
           Thống kê phiếu bù và phiếu trả
         </Typography.Title>
-        <Typography.Text type="secondary">Chi trực tiếp và chi tạm ứng — chọn phiếu để in và xuất Excel</Typography.Text>
+        <Typography.Text type="secondary">Phiếu đề nghị thanh toán và phiếu đề nghị tạm ứng — chọn phiếu để in và xuất Excel</Typography.Text>
       </div>
 
       <Card size="small" style={{ marginBottom: 12 }}>

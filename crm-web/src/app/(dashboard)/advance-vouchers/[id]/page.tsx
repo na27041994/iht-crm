@@ -173,7 +173,7 @@ export default function AdvanceVoucherDetailPage({ params }: { params: Promise<{
     );
   }
 
-  const isDirect = voucher.type === 'Chi trực tiếp';
+  const isDirect = voucher.type === 'Phiếu đề nghị thanh toán';
   const editable = !isDirect || voucher.approvalStatus === 'draft' || voucher.approvalStatus === 'rejected';
   const info = [
     { label: 'Advance No', value: voucher.advanceNo },

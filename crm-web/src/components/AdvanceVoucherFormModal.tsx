@@ -142,7 +142,7 @@ export default function AdvanceVoucherFormModal({
         setStaffList(st);
         form.resetFields();
         setItems([]);
-        form.setFieldsValue({ currency: 'VND', advanceDate: dayjs(), type: 'Chi tạm ứng', advanceStaffId: meId ?? undefined });
+        form.setFieldsValue({ currency: 'VND', advanceDate: dayjs(), type: 'Phiếu đề nghị tạm ứng (có Job)', advanceStaffId: meId ?? undefined });
         if (editingId) {
           return apiFetch<
             AdvanceVoucherFormValues & {
@@ -251,7 +251,7 @@ export default function AdvanceVoucherFormModal({
   const watchedSheetId = Form.useWatch('sheetId', form);
   const watchedType = Form.useWatch('type', form);
   const selectedSheet = sheets.find((s) => s.id === watchedSheetId);
-  const isChiTamUng = (watchedType ?? form.getFieldValue('type') ?? '') === 'Chi tạm ứng';
+  const isChiTamUng = (watchedType ?? form.getFieldValue('type') ?? '') === 'Phiếu đề nghị tạm ứng (có Job)';
 
   // Chọn Job -> lấy thông tin job qua (khách hàng, tuyến, số cont + Qty)
   async function handleSheetChange(sheetId?: number) {
@@ -304,12 +304,12 @@ export default function AdvanceVoucherFormModal({
       <Form form={form} layout="vertical" onFinish={handleSubmit} style={{ marginTop: 16 }}>
         <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
           <Form.Item
-            label="Chọn Job"
+            label="Chọn mã phiếu theo dõi"
             name="sheetId"
-            rules={isChiTamUng ? [{ required: true, message: 'Chi tạm ứng bắt buộc phải chọn Job' }] : undefined}
+            rules={isChiTamUng ? [{ required: true, message: 'Phiếu đề nghị tạm ứng (có Job) bắt buộc phải chọn mã phiếu theo dõi' }] : undefined}
           >
             <Select
-              placeholder={isChiTamUng ? 'Bắt buộc chọn Job cho Chi tạm ứng' : 'Gõ để tìm Job...'}
+              placeholder={isChiTamUng ? 'Bắt buộc chọn mã phiếu theo dõi cho Phiếu đề nghị tạm ứng (có Job)' : 'Gõ để tìm mã phiếu theo dõi...'}
               showSearch
               filterOption={false}
               onSearch={handleSheetSearch}

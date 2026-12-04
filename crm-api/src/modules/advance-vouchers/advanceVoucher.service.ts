@@ -3,11 +3,11 @@ import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error.js';
 import { toScaled } from '../../lib/money.js';
 import { hasPermission } from '../permissions/permissions.service.js';
-import type { AdvanceVoucherInput, AdvanceItemInput } from './advanceVoucher.schema.js';
+import { ADVANCE_TYPE_WITH_JOB, type AdvanceVoucherInput, type AdvanceItemInput } from './advanceVoucher.schema.js';
 
 const EDITABLE_STATUSES: string[] = ['draft', 'rejected'];
-// Chỉ phiếu Chi trực tiếp mới cần trình/duyệt trên web
-const DIRECT_APPROVAL_TYPE = 'Chi trực tiếp';
+// Chỉ phiếu đề nghị thanh toán (old Chi trực tiếp) mới cần trình/duyệt trên web
+const DIRECT_APPROVAL_TYPE = 'Phiếu đề nghị thanh toán';
 
 async function getActor(userId: number) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { fullName: true } });
@@ -29,7 +29,19 @@ async function writeLog(
   });
 }
 
-// Chỉ phiếu Chi trực tiếp mới bị khóa; phiếu nháp / bị từ chối được sửa
+// `Phiếu đề nghị tạm ứng (có Job)` (old `Chi tạm ứng`): bắt buộc chọn mã phiếu theo dõi (sheetNumber) + sheetId hợp lệ
+async function requireTrackingSheet(sheetId?: number | null) {
+  if (sheetId == null) {
+    throw new AppError('Phiếu đề nghị tạm ứng (có Job) bắt buộc phải chọn mã phiếu theo dõi', 400);
+  }
+  const sheet = await prisma.trackingSheet.findFirst({ where: { id: sheetId, isDelete: 1 }, select: { id: true, sheetNumber: true } });
+  if (!sheet || !sheet.sheetNumber?.trim()) {
+    throw new AppError('Mã phiếu theo dõi không tồn tại', 400);
+  }
+  return sheet;
+}
+
+// Chỉ phiếu đề nghị thanh toán (old Chi trực tiếp) mới bị khóa; phiếu nháp / bị từ chối được sửa
 async function requireEditableVoucher(id: number) {
   const voucher = await prisma.advanceVoucher.findFirst({ where: { id, isDelete: 1 } });
   if (!voucher) throw new AppError('Không tìm thấy phiếu chi tạm ứng', 404);
@@ -208,6 +220,8 @@ export async function getAdvanceVoucher(id: number) {
 // Tạo phiếu chi mới, sinh mã advanceNo
 export async function createAdvanceVoucher(input: AdvanceVoucherInput, userId: number) {
   await requireAdvanceStaff(input.advanceStaffId);
+  // 'Phiếu đề nghị tạm ứng (có Job)' bắt buộc mã phiếu theo dõi + sheetId hợp lệ; không đổi nghiệp vụ khác
+  if (input.type === ADVANCE_TYPE_WITH_JOB) await requireTrackingSheet(input.sheetId);
   const advanceNo = await nextAdvanceNo();
   return prisma.advanceVoucher.create({
     data: {
@@ -220,10 +234,11 @@ export async function createAdvanceVoucher(input: AdvanceVoucherInput, userId: n
   });
 }
 
-// Cập nhật phiếu chi (chỉ khi nháp / bị từ chối với phiếu Chi trực tiếp)
+// Cập nhật phiếu chi (chỉ khi nháp / bị từ chối với phiếu đề nghị thanh toán)
 export async function updateAdvanceVoucher(id: number, input: AdvanceVoucherInput) {
   const existing = await requireEditableVoucher(id);
   await requireAdvanceStaff(input.advanceStaffId);
+  if (input.type === ADVANCE_TYPE_WITH_JOB) await requireTrackingSheet(input.sheetId);
   const approvalStatus =
     input.type !== DIRECT_APPROVAL_TYPE
       ? 'not_required'
@@ -256,7 +271,7 @@ async function syncJobOrderFromItem(voucherId: number, itemId: number) {
   const voucher = await prisma.advanceVoucher.findUnique({ where: { id: voucherId } });
   const item: any = await prisma.advanceVoucherItem.findUnique({ where: { id: itemId } });
   if (!voucher || !item || item.isDelete !== 1) return null;
-  if (voucher.type !== 'Chi tạm ứng' || (voucher as any).sheetId == null) return null;
+  if (voucher.type !== ADVANCE_TYPE_WITH_JOB || (voucher as any).sheetId == null) return null;
   if (item.kind === 'Giảm trừ') {
     await prisma.jobOrder.updateMany({ where: { sourceAdvanceItemId: itemId, isDelete: 1 }, data: { isDelete: -1 } });
     return null;
@@ -314,7 +329,7 @@ export async function submitAdvanceVoucher(id: number, userId: number) {
   const voucher = await prisma.advanceVoucher.findFirst({ where: { id, isDelete: 1 } });
   if (!voucher) throw new AppError('Không tìm thấy phiếu chi tạm ứng', 404);
   if (voucher.type !== DIRECT_APPROVAL_TYPE) {
-    throw new AppError('Chỉ phiếu Chi trực tiếp mới cần trình duyệt', 400);
+    throw new AppError('Chỉ phiếu đề nghị thanh toán mới cần trình duyệt', 400);
   }
   if (!EDITABLE_STATUSES.includes(voucher.approvalStatus)) {
     throw new AppError('Chỉ phiếu nháp hoặc bị từ chối mới được trình duyệt', 400);
@@ -345,7 +360,7 @@ export async function approveAdvanceDept(id: number, userId: number, note?: stri
   const voucher = await prisma.advanceVoucher.findFirst({ where: { id, isDelete: 1 } });
   if (!voucher) throw new AppError('Không tìm thấy phiếu chi tạm ứng', 404);
   if (voucher.type !== DIRECT_APPROVAL_TYPE) {
-    throw new AppError('Chỉ phiếu Chi trực tiếp mới cần duyệt', 400);
+    throw new AppError('Chỉ phiếu đề nghị thanh toán mới cần duyệt', 400);
   }
   if (voucher.approvalStatus !== 'pending_dept') {
     throw new AppError('Phiếu không ở bước chờ Trưởng bộ phận duyệt', 400);
@@ -394,7 +409,7 @@ export async function rejectAdvanceVoucher(id: number, userId: number, note?: st
   const voucher = await prisma.advanceVoucher.findFirst({ where: { id, isDelete: 1 } });
   if (!voucher) throw new AppError('Không tìm thấy phiếu chi tạm ứng', 404);
   if (voucher.type !== DIRECT_APPROVAL_TYPE) {
-    throw new AppError('Chỉ phiếu Chi trực tiếp mới cần duyệt', 400);
+    throw new AppError('Chỉ phiếu đề nghị thanh toán mới cần duyệt', 400);
   }
   if (!['pending_dept', 'pending_accountant'].includes(voucher.approvalStatus)) {
     throw new AppError('Chỉ từ chối được phiếu đang chờ duyệt', 400);
