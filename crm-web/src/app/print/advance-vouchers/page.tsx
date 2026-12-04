@@ -1,8 +1,8 @@
 'use client';
 // Trang in Phiếu chi trực tiếp khớp mẫu cũ: header PHIẾU CHI TRỰC TIẾP / bảng thông tin 4 hàng / bảng tiền + tổng / 6 ô ký. Dùng batch?ids=.
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Button } from 'antd';
+import { Button, Select } from 'antd';
 import { PrinterOutlined } from '@ant-design/icons';
 import { apiFetch } from '@/lib/api';
 
@@ -63,9 +63,24 @@ function fmtMoney(v: string | number | null | undefined) {
   return Number.isNaN(n) ? '0' : (n / MONEY_SCALE).toLocaleString('vi-VN');
 }
 
+// Solution A: dropdown trước khi in đổi TITLE phiếu chi tạm ứng -> Phiếu thu / Phiếu chi
+// Chỉ lúc in, KHÔNG sửa v.type trong DB, KHÔNG đổi subtitle, KHÔNG đè phiếu chi trực tiếp.
+type TitleMode = 'default' | 'phieu_thu' | 'phieu_chi';
+
+const TITLE_OVERRIDE: Record<'phieu_thu' | 'phieu_chi', string> = {
+  phieu_thu: 'PHIẾU THU',
+  phieu_chi: 'PHIẾU CHI',
+};
+
+const TITLE_MODE_OPTIONS: { value: TitleMode; label: string }[] = [
+  { value: 'default', label: 'Mặc định (Phiếu chi tạm ứng)' },
+  { value: 'phieu_thu', label: 'Phiếu thu' },
+  { value: 'phieu_chi', label: 'Phiếu chi' },
+];
+
 // Component in một phiếu (layout khớp mẫu cũ)
 // Tổng tiền = số sau giảm trừ: SUM(Chi) - SUM(Giảm trừ) (khớp totalAmount net từ API)
-function VoucherDocument({ v }: { v: AdvanceVoucher }) {
+function VoucherDocument({ v, titleMode = 'default' }: { v: AdvanceVoucher; titleMode?: TitleMode }) {
   const totalChi = v.items.filter((it: any) => it.kind !== 'Giảm trừ').reduce((s, it: any) => s + Number(it.amount ?? 0), 0);
   const totalGiam = v.items.filter((it: any) => it.kind === 'Giảm trừ').reduce((s, it: any) => s + Number(it.amount ?? 0), 0);
   const total = v.totalAmount ?? (totalChi - totalGiam);
@@ -79,7 +94,9 @@ function VoucherDocument({ v }: { v: AdvanceVoucher }) {
 
   const typeUpper = (v.type || '').toUpperCase();
   const isTrucTiep = typeUpper.includes('TRỰC TIẾP');
-  const title = isTrucTiep ? 'PHIẾU CHI TRỰC TIẾP' : typeUpper.includes('TẠM ỨNG') ? (v.type === 'Phiếu tạm ứng' ? 'PHIẾU TẠM ỨNG' : 'PHIẾU CHI TẠM ỨNG') : `PHIẾU ${typeUpper || 'CHI'}`;
+  const defaultTitle = isTrucTiep ? 'PHIẾU CHI TRỰC TIẾP' : typeUpper.includes('TẠM ỨNG') ? (v.type === 'Phiếu tạm ứng' ? 'PHIẾU TẠM ỨNG' : 'PHIẾU CHI TẠM ỨNG') : `PHIẾU ${typeUpper || 'CHI'}`;
+  // Solution A: chỉ đè title khi chọn Phiếu thu/Phiếu chi; không đè phiếu chi trực tiếp
+  const title = !isTrucTiep && titleMode !== 'default' ? TITLE_OVERRIDE[titleMode] : defaultTitle;
   const subtitle = isTrucTiep ? 'APPLICANT' : 'ADVANCE PAYMENT';
 
   return (
@@ -227,7 +244,7 @@ function PrintAdvanceVouchersContent() {
   const searchParams = useSearchParams();
   const [vouchers, setVouchers] = useState<AdvanceVoucher[]>([]);
   const [loading, setLoading] = useState(true);
-  const printedRef = useRef(false);
+  const [titleMode, setTitleMode] = useState<TitleMode>('default');
 
   useEffect(() => {
     const ids = searchParams.get('ids');
@@ -246,14 +263,7 @@ function PrintAdvanceVouchersContent() {
       .finally(() => setLoading(false));
   }, [searchParams]);
 
-  useEffect(() => {
-    if (!loading && vouchers.length && !printedRef.current) {
-      printedRef.current = true;
-      // chờ font + render ổn định rồi mới mở hộp thoại in
-      const t = setTimeout(() => window.print(), 1000);
-      return () => clearTimeout(t);
-    }
-  }, [loading, vouchers]);
+  // Solution A: KHÔNG auto-print; chờ user chọn title rồi bấm "In phiếu".
 
   if (loading) return <div style={{ padding: 24 }}>Đang tải...</div>;
   if (!vouchers.length) return <div style={{ padding: 24 }}>Không có dữ liệu để in</div>;
@@ -268,11 +278,18 @@ function PrintAdvanceVouchersContent() {
         <span style={{ fontSize: 13, color: '#888' }}>
           Giấy <strong>A4 đứng</strong>, phiếu in cỡ A5 nằm trên đầu trang
         </span>
+        <span style={{ fontSize: 13, color: '#555' }}>Tiêu đề phiếu:</span>
+        <Select
+          value={titleMode}
+          onChange={(val) => setTitleMode(val)}
+          style={{ minWidth: 200 }}
+          options={TITLE_MODE_OPTIONS}
+        />
       </div>
 
       {vouchers.map((v, idx) => (
         <div key={v.id} className={idx < vouchers.length - 1 ? 'page-break' : ''} style={{ marginBottom: 16 }}>
-          <VoucherDocument v={v} />
+          <VoucherDocument v={v} titleMode={titleMode} />
         </div>
       ))}
 
