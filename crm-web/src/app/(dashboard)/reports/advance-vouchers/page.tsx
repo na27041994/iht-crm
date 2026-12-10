@@ -209,7 +209,7 @@ export default function AdvanceVoucherReportPage() {
       <Card size="small" style={{ marginBottom: 12 }}>
         <div className="flex flex-wrap gap-2 items-center">
           <Input
-            placeholder="Tìm theo số phiếu, loại, khách hàng..."
+            placeholder="Tìm theo số phiếu, loại, khách hàng, nhân viên..."
             style={{ width: 260 }}
             value={search}
             onChange={(e) => setSearch(e.target.value)}

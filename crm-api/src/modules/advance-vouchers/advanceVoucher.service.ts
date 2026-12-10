@@ -127,6 +127,8 @@ export async function listAdvanceVouchers(opts: {
       { type: { contains: search, mode: 'insensitive' } },
       { customer: { is: { companyName: { contains: search, mode: 'insensitive' } } } },
       { sheet: { is: { sheetNumber: { contains: search, mode: 'insensitive' } } } },
+      { createdBy: { is: { fullName: { contains: search, mode: 'insensitive' } } } },
+      { advanceStaff: { is: { fullName: { contains: search, mode: 'insensitive' } } } },
     ];
   }
   if (type) where.type = type;
@@ -208,6 +210,8 @@ export async function getAdvanceVouchersForExport(opts: {
         { type: { contains: opts.search, mode: 'insensitive' } },
         { customer: { is: { companyName: { contains: opts.search, mode: 'insensitive' } } } },
         { sheet: { is: { sheetNumber: { contains: opts.search, mode: 'insensitive' } } } },
+        { createdBy: { is: { fullName: { contains: opts.search, mode: 'insensitive' } } } },
+        { advanceStaff: { is: { fullName: { contains: opts.search, mode: 'insensitive' } } } },
       ];
     }
     if (opts.type) where.type = opts.type;

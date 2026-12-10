@@ -148,7 +148,7 @@ export default function AdvanceVouchersPage() {
       </div>
 
       <Input.Search
-        placeholder="Tìm theo Advance No, khách hàng, job..."
+        placeholder="Tìm theo Advance No, khách hàng, job, nhân viên..."
         allowClear
         enterButton={<SearchOutlined />}
         style={{ width: '100%', maxWidth: 420, marginBottom: 12 }}
