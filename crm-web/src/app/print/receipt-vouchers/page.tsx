@@ -72,14 +72,14 @@ function VoucherDocument({ v }: { v: ReceiptVoucher }) {
         </div>
       </div>
 
-      {/* Chữ ký: Người Lập Phiếu, Người Nộp Tiền, Thủ Quỹ, Kế Toán Trưởng, Giám Đốc */}
+      {/* Chữ ký: Người Lập Phiếu, Người Nộp Tiền, Thủ Quỹ, Kế Toán, Giám Đốc */}
       <table className="old-table" style={{ marginTop: 8 }}>
         <thead>
           <tr>
             <th className="old-th" style={{ width: '20%' }}>Người Lập Phiếu<br /><span className="old-sub">(Ký, họ tên)</span></th>
             <th className="old-th" style={{ width: '20%' }}>Người Nộp Tiền<br /><span className="old-sub">(Ký, họ tên)</span></th>
             <th className="old-th" style={{ width: '20%' }}>Thủ Quỹ<br /><span className="old-sub">(Ký, họ tên)</span></th>
-            <th className="old-th" style={{ width: '20%' }}>Kế Toán Trưởng<br /><span className="old-sub">(Ký, họ tên)</span></th>
+            <th className="old-th" style={{ width: '20%' }}>Kế Toán<br /><span className="old-sub">(Ký, họ tên)</span></th>
             <th className="old-th">Giám Đốc<br /><span className="old-sub">(Ký, họ tên, đóng dấu)</span></th>
           </tr>
         </thead>
