@@ -301,7 +301,9 @@ export async function updateTrackingSheet(id: number, input: TrackingSheetInput,
   const exists = await prisma.trackingSheet.findFirst({ where: { id, isDelete: 1 } });
   if (!exists) throw new AppError('Không tìm thấy phiếu theo dõi', 404);
   if (branch && branch !== 'main' && exists.branch !== branch) throw new AppError('Khong tim thay phieu theo doi', 404);
-  return prisma.trackingSheet.update({ where: { id }, data: input, include: trackingSheetInclude });
+  // Chi nhánh gắn với tiền tố mã phiếu (J = tổng, H = phụ) nên KHÔNG đổi khi cập nhật.
+  // Trước đây body thiếu branch -> zod default 'main' làm phiếu H bị chuyển thành main.
+  return prisma.trackingSheet.update({ where: { id }, data: { ...input, branch: exists.branch }, include: trackingSheetInclude });
 }
 
 // Xóa mềm phiếu theo dõi

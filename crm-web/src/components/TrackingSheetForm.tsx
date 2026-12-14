@@ -211,6 +211,7 @@ const TrackingSheetForm = forwardRef<TrackingSheetFormHandle, TrackingSheetFormP
     onSavingChange?.(true);
     try {
       const body: Record<string, unknown> = {
+        branch: values.branch ?? 'main',
         docStaffId: null,
         deliveryStaffId: null,
         nw: values.nw ?? null,
@@ -260,7 +261,7 @@ const TrackingSheetForm = forwardRef<TrackingSheetFormHandle, TrackingSheetFormP
       <Form form={form} layout="vertical" size="small" onFinish={handleSubmit} style={{ marginTop: 12 }}>
         <div className={gridClassName}>
           <Form.Item label="Chi nhánh" name="branch" initialValue="main">
-            <Select disabled={myBranch !== 'main'} options={[{ value: 'main', label: 'Tổng (J)' }, { value: 'sub', label: 'Phụ (H)' }]} />
+            <Select disabled={myBranch !== 'main' || !!editingId} options={[{ value: 'main', label: 'Tổng (J)' }, { value: 'sub', label: 'Phụ (H)' }]} />
           </Form.Item>
           {editingId ? (
             <Form.Item label="Mã phiếu" name="sheetNumber">
