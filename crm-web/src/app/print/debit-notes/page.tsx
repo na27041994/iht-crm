@@ -171,7 +171,7 @@ function DebitDocHeader({ sheet, printerName }: { sheet: SheetWithDebits; printe
 }
 
 // Footer chung 1 lần cuối: TOTAL AMT tổng + bank + chữ ký
-function DebitDocFooter({ pretax, vat, total }: { pretax: number; vat: number; total: number }) {
+function DebitDocFooter({ pretax, vat, total, chiHo, serviceFee }: { pretax: number; vat: number; total: number; chiHo: number; serviceFee: number }) {
   const f = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
   return (
     <>
@@ -182,6 +182,14 @@ function DebitDocFooter({ pretax, vat, total }: { pretax: number; vat: number; t
             <td className="old-td-right old-bold">{f(pretax)}</td>
             <td className="old-td-right old-bold">{vat ? f(vat) : '-'}</td>
             <td className="old-td-right old-bold">{f(total)}</td>
+          </tr>
+          <tr>
+            <td colSpan={7} className="old-td-right old-bold">CHI HỘ 代墊費</td>
+            <td className="old-td-right old-bold">{f(chiHo)}</td>
+          </tr>
+          <tr>
+            <td colSpan={7} className="old-td-right old-bold">PHÍ DỊCH VỤ IHT - 服務費</td>
+            <td className="old-td-right old-bold">{f(serviceFee)}</td>
           </tr>
         </tbody>
       </table>
@@ -217,16 +225,6 @@ function JobDebitBlock({ sheet }: { sheet: SheetWithDebits }) {
   });
   totalVat = Math.round(totalVat * 100) / 100;
   totalAmt = Math.round(totalAmt * 100) / 100;
-  // CHI HỘ = tổng tạm ứng (Phiếu đề nghị tạm ứng (có Job), chỉ khoản Chi)
-  const tamUng = Math.round(
-    (sheet.advanceVouchers ?? [])
-      .filter((v) => v.type === 'Phiếu đề nghị tạm ứng (có Job)')
-      .reduce(
-        (sum, v) => sum + (v.items ?? []).filter((it: any) => it.kind !== 'Giảm trừ').reduce((s, it: any) => s + Number(it.amount ?? 0), 0),
-        0,
-      ) / 100 * 100,
-  ) / 100;
-  const serviceFee = Math.round((totalAmt - tamUng) * 100) / 100;
 
 // Khối 1 job: info + items + JOB AMT (STT đếm lại từ 1 mỗi job)
   return (
@@ -412,6 +410,19 @@ function PrintContent() {
           );
           gVat = Math.round(gVat * 100) / 100;
           gTotal = Math.round(gTotal * 100) / 100;
+          // CHI HỘ = tổng tạm ứng (Phiếu đề nghị tạm ứng (có Job), chỉ khoản Chi) của tất cả phiếu
+          let gChiHo = 0;
+          validSheets.forEach((s) =>
+            (s.advanceVouchers ?? []).forEach((v) => {
+              if (v.type !== 'Phiếu đề nghị tạm ứng (có Job)') return;
+              (v.items ?? []).forEach((it) => {
+                if (it.kind === 'Giảm trừ') return;
+                gChiHo += Number(it.amount ?? 0);
+              });
+            }),
+          );
+          gChiHo = Math.round(gChiHo) / MONEY_SCALE;
+          const gServiceFee = Math.round((gTotal - gChiHo) * 100) / 100;
           if (!validSheets.length) return null;
           return (
             <div className="print-sheet">
@@ -423,6 +434,8 @@ function PrintContent() {
                 pretax={Math.round((gTotal - gVat) * 100) / 100}
                 vat={gVat}
                 total={gTotal}
+                chiHo={gChiHo}
+                serviceFee={gServiceFee}
               />
             </div>
           );
