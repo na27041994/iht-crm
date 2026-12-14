@@ -82,14 +82,20 @@ function lrow(ws: ExcelJS.Worksheet, values: unknown[], o: { bold?: boolean } = 
   return row;
 }
 
-// Tổng tạm ứng (CHI HỘ) của 1 phiếu: Phiếu đề nghị tạm ứng (có Job), bỏ khoản Giảm trừ
+// Phí OF (Ocean Fee) xuất hóa đơn thuế suất 0% nên KHÔNG tính vào CHI HỘ
+function isOceanFee(description: unknown): boolean {
+  const s = String(description ?? '').toUpperCase();
+  if (/(^|[^A-Z])OF([^A-Z]|$)/.test(s)) return true;
+  if (/(^|[^A-Z])O\/F([^A-Z]|$)/.test(s)) return true;
+  if (s.includes('OCEAN FREIGHT') || s.includes('OCEANFREIGHT')) return true;
+  return s.includes('海運費') || s.includes('海运费');
+}
+
+// CHI HỘ của 1 phiếu = tổng các phí KHÔNG có VAT (taxRate = 0), trừ phí OF nếu có
 function chiHoAmount(s: any): number {
-  const scaled = ((s.advanceVouchers ?? []) as any[])
-    .filter((v) => v.type === 'Phiếu đề nghị tạm ứng (có Job)')
-    .reduce(
-      (sum, v) => sum + ((v.items ?? []) as any[]).filter((it: any) => it.kind !== 'Giảm trừ').reduce((a, it: any) => a + Number(it.amount ?? 0), 0),
-      0,
-    );
+  const scaled = ((s.debitNotes ?? []) as any[])
+    .filter((d) => Number(d.taxRate ?? 0) === 0 && !isOceanFee(d.description))
+    .reduce((sum, d) => sum + Number(d.total ?? 0), 0);
   return Math.round(scaled) / MONEY_SCALE;
 }
 

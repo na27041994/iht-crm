@@ -454,8 +454,17 @@ function xmerge(ws: ExcelJS.Worksheet, row: ExcelJS.Row, from: number, to: numbe
   ws.mergeCells(row.number, from, row.number, to);
 }
 
+// Phí OF (Ocean Fee) xuất hóa đơn thuế suất 0% nên KHÔNG tính vào CHI HỘ
+function isOceanFee(description: unknown): boolean {
+  const s = String(description ?? '').toUpperCase();
+  if (/(^|[^A-Z])OF([^A-Z]|$)/.test(s)) return true;
+  if (/(^|[^A-Z])O\/F([^A-Z]|$)/.test(s)) return true;
+  if (s.includes('OCEAN FREIGHT') || s.includes('OCEANFREIGHT')) return true;
+  return s.includes('海運費') || s.includes('海运费');
+}
+
 // Tổng VAT + tiền 1 job (đơn vị hiển thị)
-function debitSheetTotals(s: any): { vat: number; total: number; tamUng: number; serviceFee: number } {
+function debitSheetTotals(s: any): { vat: number; total: number; tamUng: number; chiHo: number; serviceFee: number } {
   const debits: any[] = s.debitNotes ?? [];
   let totalVat = 0;
   let totalAmt = 0;
@@ -472,7 +481,14 @@ function debitSheetTotals(s: any): { vat: number; total: number; tamUng: number;
           0,
         ) / 100 * 100,
     ) / 100;
-  return { vat: totalVat, total: totalAmt, tamUng, serviceFee: Math.round((totalAmt - tamUng) * 100) / 100 };
+  // CHI HỘ = tổng phí không VAT (taxRate = 0), trừ phí OF (Ocean Fee) nếu có
+  const chiHo =
+    Math.round(
+      debits
+        .filter((dd) => Number(dd.taxRate ?? 0) === 0 && !isOceanFee(dd.description))
+        .reduce((a, dd) => a + Number(dd.total ?? 0), 0),
+    ) / MONEY_SCALE;
+  return { vat: totalVat, total: totalAmt, tamUng, chiHo, serviceFee: Math.round((totalAmt - chiHo) * 100) / 100 };
 }
 
 // Header mẫu in: công ty + RECEIVE (Accountting = tên người xuất excel, trống thì SĐT NV)
@@ -515,7 +531,7 @@ function writeDebitHeader(ws: ExcelJS.Worksheet, s: any, exporterName = '') {
 }
 
 // Khối 1 job: info + items + JOB AMT (+ vàng/chi hộ khi có tạm ứng), trả về tổng
-function writeDebitJobBlock(ws: ExcelJS.Worksheet, s: any): { vat: number; total: number; tamUng: number; serviceFee: number } {
+function writeDebitJobBlock(ws: ExcelJS.Worksheet, s: any): { vat: number; total: number; tamUng: number; chiHo: number; serviceFee: number } {
   const jobInfo: Array<[string, string, string, string]> = [
     ['From:', s.fromLocation ?? '', 'To:', s.toLocation ?? ''],
     ['Customs No:', s.customNo ?? '', 'Custom Date:', fmtDMY(s.declarationDate)],
@@ -557,7 +573,7 @@ function writeDebitJobBlock(ws: ExcelJS.Worksheet, s: any): { vat: number; total
     xmerge(ws, r2, 1, 5);
   }
   ws.addRow(['', '', '', '', '', '', '', '', '']);
-  return { vat: t.vat, total: t.total, tamUng: t.tamUng, serviceFee: t.serviceFee };
+  return { vat: t.vat, total: t.total, tamUng: t.tamUng, chiHo: t.chiHo, serviceFee: t.serviceFee };
 }
 
 // Bank + chữ ký cuối
@@ -593,7 +609,7 @@ export async function buildDebitTemplateWorkbook(s: any, exporterName = ''): Pro
   // Mẫu chuẩn: xuất đơn cũng có dòng TOTAL AMT cuối
   const tr = xrow(ws, ['', '', '', '', '', '', 'TOTAL AMT', t.vat ? t.vat : '00', t.total], { bold: true, right: true, money: true, border: true });
   xmerge(ws, tr, 1, 6);
-  const rChiHo = xrow(ws, ['CHI HỘ 代墊費', '', '', '', '', '', '', '', t.tamUng], { bold: true, right: true, money: true, border: true });
+  const rChiHo = xrow(ws, ['CHI HỘ 代墊費', '', '', '', '', '', '', '', t.chiHo], { bold: true, right: true, money: true, border: true });
   xmerge(ws, rChiHo, 1, 8);
   const rService = xrow(ws, ['PHÍ DỊCH VỤ IHT - 服務費', '', '', '', '', '', '', '', t.serviceFee], { bold: true, right: true, money: true, border: true });
   xmerge(ws, rService, 1, 8);
@@ -625,7 +641,7 @@ export async function buildDebitMultiTemplateWorkbook(sheets: any[], exporterNam
     const t = writeDebitJobBlock(ws, s);
     gVat = Math.round((gVat + t.vat) * 100) / 100;
     gTotal = Math.round((gTotal + t.total) * 100) / 100;
-    gChiHo = Math.round((gChiHo + t.tamUng) * 100) / 100;
+    gChiHo = Math.round((gChiHo + t.chiHo) * 100) / 100;
   }
   const gPretax = Math.round((gTotal - gVat) * 100) / 100;
   const f = (n: number) => n;

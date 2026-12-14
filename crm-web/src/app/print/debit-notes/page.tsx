@@ -110,6 +110,29 @@ function computeVat(d: DebitNoteItem) {
   return Math.round(pretax * (taxRate / 100) * 100) / 100;
 }
 
+// Phí OF (Ocean Fee) xuất hóa đơn thuế suất 0% nên KHÔNG tính vào CHI HỘ.
+// Nhận diện: "OF" đứng riêng (OF, OF $35, OF FEE...) hoặc "OCEAN FREIGHT" / "海運費".
+// Tránh nhầm "LIFT OFF" / "PROFIT SHARE" (có chứa chuỗi OF nhưng không phải Ocean Fee).
+function isOceanFee(description: string | null | undefined) {
+  const s = (description ?? '').toUpperCase();
+  if (/(^|[^A-Z])OF([^A-Z]|$)/.test(s)) return true;
+  if (/(^|[^A-Z])O\/F([^A-Z]|$)/.test(s)) return true;
+  if (s.includes('OCEAN FREIGHT') || s.includes('OCEANFREIGHT')) return true;
+  return s.includes('海運費') || s.includes('海运费');
+}
+
+// CHI HỘ = tổng các phí KHÔNG có VAT (taxRate = 0), trừ phí OF nếu có.
+// PHÍ DỊCH VỤ IHT = TOTAL AMT (đã gồm VAT) - CHI HỘ.
+function chiHoOfSheet(s: SheetWithDebits) {
+  let sum = 0;
+  s.debitNotes.forEach((d) => {
+    if (Number(d.taxRate ?? 0) !== 0) return;
+    if (isOceanFee(d.description)) return;
+    sum += Number(d.total ?? 0) / MONEY_SCALE;
+  });
+  return Math.round(sum * 100) / 100;
+}
+
 // Header chung 1 lần đầu: công ty + RECEIVE (lấy khách hàng job đầu, ngày = ngày in)
 function DebitDocHeader({ sheet, printerName }: { sheet: SheetWithDebits; printerName?: string }) {
   const customer = sheet.customer;
@@ -410,18 +433,10 @@ function PrintContent() {
           );
           gVat = Math.round(gVat * 100) / 100;
           gTotal = Math.round(gTotal * 100) / 100;
-          // CHI HỘ = tổng tạm ứng (Phiếu đề nghị tạm ứng (có Job), chỉ khoản Chi) của tất cả phiếu
+          // CHI HỘ = tổng phí không VAT (bỏ phí OF) của tất cả phiếu đang in
           let gChiHo = 0;
-          validSheets.forEach((s) =>
-            (s.advanceVouchers ?? []).forEach((v) => {
-              if (v.type !== 'Phiếu đề nghị tạm ứng (có Job)') return;
-              (v.items ?? []).forEach((it) => {
-                if (it.kind === 'Giảm trừ') return;
-                gChiHo += Number(it.amount ?? 0);
-              });
-            }),
-          );
-          gChiHo = Math.round(gChiHo) / MONEY_SCALE;
+          validSheets.forEach((s) => (gChiHo += chiHoOfSheet(s)));
+          gChiHo = Math.round(gChiHo * 100) / 100;
           const gServiceFee = Math.round((gTotal - gChiHo) * 100) / 100;
           if (!validSheets.length) return null;
           return (
