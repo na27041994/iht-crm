@@ -81,6 +81,17 @@ function lrow(ws: ExcelJS.Worksheet, values: unknown[], o: { bold?: boolean } = 
   return row;
 }
 
+// Tổng tạm ứng (CHI HỘ) của 1 phiếu: Phiếu đề nghị tạm ứng (có Job), bỏ khoản Giảm trừ
+function chiHoAmount(s: any): number {
+  const scaled = ((s.advanceVouchers ?? []) as any[])
+    .filter((v) => v.type === 'Phiếu đề nghị tạm ứng (có Job)')
+    .reduce(
+      (sum, v) => sum + ((v.items ?? []) as any[]).filter((it: any) => it.kind !== 'Giảm trừ').reduce((a, it: any) => a + Number(it.amount ?? 0), 0),
+      0,
+    );
+  return Math.round(scaled) / MONEY_SCALE;
+}
+
 // Hàm buildDebitLandscapeClassicWorkbook: xuất nhiều phiếu debit khổ ngang layout gốc
 export async function buildDebitLandscapeClassicWorkbook(sheets: any[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
@@ -96,6 +107,7 @@ export async function buildDebitLandscapeClassicWorkbook(sheets: any[]): Promise
 
   let gVat = 0;
   let gTotal = 0;
+  let gChiHo = 0;
 
   for (const s of sheets) {
     const debits: any[] = s.debitNotes ?? [];
@@ -140,10 +152,14 @@ export async function buildDebitLandscapeClassicWorkbook(sheets: any[]): Promise
     lrow(ws, [...Array(17).fill(''), '', jVat, jTotal], { bold: true });
     gVat = Math.round((gVat + jVat) * 100) / 100;
     gTotal = Math.round((gTotal + jTotal) * 100) / 100;
+    gChiHo = Math.round((gChiHo + chiHoAmount(s)) * 100) / 100;
   }
 
   // TOTAL AMT cuối (nhãn ở cột Description)
   lrow(ws, [...Array(14).fill(''), 'TOTAL AMT', '', '', '', gVat, gTotal], { bold: true });
+  const gServiceFee = Math.round((gTotal - gChiHo) * 100) / 100;
+  lrow(ws, [...Array(14).fill(''), 'CHI HỘ 代墊費', '', '', '', '', gChiHo], { bold: true });
+  lrow(ws, [...Array(14).fill(''), 'PHÍ DỊCH VỤ IHT - 服務費', '', '', '', '', gServiceFee], { bold: true });
 
   const buffer = await wb.xlsx.writeBuffer();
   return Buffer.from(buffer as ArrayBuffer);

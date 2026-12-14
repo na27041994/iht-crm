@@ -433,6 +433,7 @@ reportRouter.get('/debit/landscape-export', validateQuery(z.object({ ids: z.stri
     orderBy: { id: 'asc' },
     include: {
       debitNotes: { where: { isDelete: 1 }, orderBy: { id: 'asc' } },
+      advanceVouchers: { where: { isDelete: 1 }, include: { items: { where: { isDelete: 1 } } } },
     },
   });
   const { buildDebitLandscapeClassicWorkbook } = await import('./debitLandscapeClassic.export.js');
@@ -459,6 +460,7 @@ reportRouter.post('/debit/upload-export', requirePermission('report_debit', 'vie
     include: {
       customer: { select: { id: true, code: true, customerName: true, companyName: true } },
       debitNotes: { where: { isDelete: 1 }, orderBy: { id: 'asc' } },
+      advanceVouchers: { where: { isDelete: 1 }, include: { items: { where: { isDelete: 1 } } } },
     },
   });
 

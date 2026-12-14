@@ -515,7 +515,7 @@ function writeDebitHeader(ws: ExcelJS.Worksheet, s: any, exporterName = '') {
 }
 
 // Khối 1 job: info + items + JOB AMT (+ vàng/chi hộ khi có tạm ứng), trả về tổng
-function writeDebitJobBlock(ws: ExcelJS.Worksheet, s: any): { vat: number; total: number } {
+function writeDebitJobBlock(ws: ExcelJS.Worksheet, s: any): { vat: number; total: number; tamUng: number; serviceFee: number } {
   const jobInfo: Array<[string, string, string, string]> = [
     ['From:', s.fromLocation ?? '', 'To:', s.toLocation ?? ''],
     ['Customs No:', s.customNo ?? '', 'Custom Date:', fmtDMY(s.declarationDate)],
@@ -557,7 +557,7 @@ function writeDebitJobBlock(ws: ExcelJS.Worksheet, s: any): { vat: number; total
     xmerge(ws, r2, 1, 5);
   }
   ws.addRow(['', '', '', '', '', '', '', '', '']);
-  return { vat: t.vat, total: t.total };
+  return { vat: t.vat, total: t.total, tamUng: t.tamUng, serviceFee: t.serviceFee };
 }
 
 // Bank + chữ ký cuối
@@ -593,6 +593,10 @@ export async function buildDebitTemplateWorkbook(s: any, exporterName = ''): Pro
   // Mẫu chuẩn: xuất đơn cũng có dòng TOTAL AMT cuối
   const tr = xrow(ws, ['', '', '', '', '', '', 'TOTAL AMT', t.vat ? t.vat : '00', t.total], { bold: true, right: true, money: true, border: true });
   xmerge(ws, tr, 1, 6);
+  const rChiHo = xrow(ws, ['CHI HỘ 代墊費', '', '', '', '', '', '', '', t.tamUng], { bold: true, right: true, money: true, border: true });
+  xmerge(ws, rChiHo, 1, 8);
+  const rService = xrow(ws, ['PHÍ DỊCH VỤ IHT - 服務費', '', '', '', '', '', '', '', t.serviceFee], { bold: true, right: true, money: true, border: true });
+  xmerge(ws, rService, 1, 8);
   writeDebitBankSign(ws);
 
   const buffer = await wb.xlsx.writeBuffer();
@@ -616,15 +620,22 @@ export async function buildDebitMultiTemplateWorkbook(sheets: any[], exporterNam
   writeDebitHeader(ws, sheets[0], exporterName);
   let gVat = 0;
   let gTotal = 0;
+  let gChiHo = 0;
   for (const s of sheets) {
     const t = writeDebitJobBlock(ws, s);
     gVat = Math.round((gVat + t.vat) * 100) / 100;
     gTotal = Math.round((gTotal + t.total) * 100) / 100;
+    gChiHo = Math.round((gChiHo + t.tamUng) * 100) / 100;
   }
   const gPretax = Math.round((gTotal - gVat) * 100) / 100;
   const f = (n: number) => n;
   const r = xrow(ws, ['', '', '', '', '', 'TOTAL AMT', f(gPretax), gVat ? gVat : '00', f(gTotal)], { bold: true, right: true, money: true, border: true });
   xmerge(ws, r, 1, 5);
+  const gServiceFee = Math.round((gTotal - gChiHo) * 100) / 100;
+  const rChiHo = xrow(ws, ['CHI HỘ 代墊費', '', '', '', '', '', '', '', f(gChiHo)], { bold: true, right: true, money: true, border: true });
+  xmerge(ws, rChiHo, 1, 8);
+  const rService = xrow(ws, ['PHÍ DỊCH VỤ IHT - 服務費', '', '', '', '', '', '', '', f(gServiceFee)], { bold: true, right: true, money: true, border: true });
+  xmerge(ws, rService, 1, 8);
   writeDebitBankSign(ws);
 
   const buffer = await wb.xlsx.writeBuffer();
