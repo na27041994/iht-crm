@@ -366,7 +366,8 @@ export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData
 // trong sheet "Phieu theo doi" của cùng file) HOẶC mã phiếu (VD: J260918-001) của phiếu đã có
 async function resolveSheetId(
   raw: string,
-  createdSheets: Map<number, number>
+  createdSheets: Map<number, number>,
+  branch?: string
 ): Promise<number | null> {
   const s = String(raw ?? '').trim();
   if (!s) return null;
@@ -377,9 +378,9 @@ async function resolveSheetId(
       if (realId) return realId;
     }
   }
-  // thử tìm theo mã phiếu
+  // thử tìm theo mã phiếu (giới hạn theo chi nhánh: user chi nhánh phụ chỉ thao tác được phiếu chi nhánh mình)
   const found = await prisma.trackingSheet.findFirst({
-    where: { sheetNumber: s, isDelete: 1 },
+    where: { sheetNumber: s, isDelete: 1, ...(branch && branch !== 'main' ? { branch } : {}) },
     select: { id: true },
   });
   return found ? found.id : null;
@@ -403,29 +404,33 @@ async function upsertTrackingSheet(
     throw new Error(`Mã phiếu "${code}" không tồn tại`);
   }
 
-  const data = {
-    containerNumber: row.containerNumber,
-    customerId: row.customerId,
-    fromLocation: row.fromLocation,
-    toLocation: row.toLocation,
-    containerQuantity: row.containerQuantity ?? null,
-    etaDate: row.etaDate,
-    nw: row.nw,
-    gw: row.gw,
-    customNo: row.customNo,
-    declarationDate: row.declarationDate,
-    billNumber: row.billNumber,
-    invoiceNumber: row.invoiceNumber,
-    phanLuong: row.phanLuong,
-    note: row.note,
-    consignee: row.consignee,
-    shipper: row.shipper,
-    isDelete: 1,
+  // Chỉ cập nhật các cột CÓ nhập; ô trống giữ nguyên giá trị hiện có của phiếu
+  // (tránh vô tình xóa trắng dữ liệu phiếu khi chỉ muốn cập nhật vài cột / chỉ cần dòng mã phiếu).
+  const updateData: Record<string, unknown> = {};
+  const setIfPresent = (key: string, value: unknown) => {
+    if (value !== null && value !== undefined) updateData[key] = value;
   };
-
-  // sửa: giữ nguyên mã phiếu cũ; KHÔNG ghi đè createdById (người tạo gốc) khi ô trống
-  const updateData: Record<string, unknown> = { ...data };
+  setIfPresent('containerNumber', row.containerNumber);
+  setIfPresent('customerId', row.customerId);
+  setIfPresent('fromLocation', row.fromLocation);
+  setIfPresent('toLocation', row.toLocation);
+  setIfPresent('containerQuantity', row.containerQuantity);
+  setIfPresent('etaDate', row.etaDate);
+  setIfPresent('nw', row.nw);
+  setIfPresent('gw', row.gw);
+  setIfPresent('customNo', row.customNo);
+  setIfPresent('declarationDate', row.declarationDate);
+  setIfPresent('billNumber', row.billNumber);
+  setIfPresent('invoiceNumber', row.invoiceNumber);
+  setIfPresent('phanLuong', row.phanLuong);
+  setIfPresent('note', row.note);
+  setIfPresent('consignee', row.consignee);
+  setIfPresent('shipper', row.shipper);
+  // KHÔNG ghi đè createdById (người tạo gốc) khi ô trống
   if (row.createdById != null) updateData.createdById = row.createdById;
+  if (Object.keys(updateData).length === 0) {
+    return { id: existing.id, action: 'updated' };
+  }
   const updated = await prisma.trackingSheet.update({
     where: { id: existing.id },
     data: updateData,
@@ -433,21 +438,12 @@ async function upsertTrackingSheet(
   return { id: updated.id, action: 'updated' };
 }
 
-// Hàm upsertJobOrder: xử lý upsertJobOrder
+// Hàm upsertJobOrder: tạo mới hoặc cập nhật theo id đã khớp sẵn (ghép cặp theo nhóm, không gộp mất dòng trùng)
 async function upsertJobOrder(
   row: ImportOrderRow,
-  realSheetId: number
+  realSheetId: number,
+  existingId: number | null = null
 ): Promise<'created' | 'updated'> {
-  // Check if order with same sheetId + type + description exists
-  const existing = await prisma.jobOrder.findFirst({
-    where: {
-      sheetId: realSheetId,
-      type: row.type,
-      description: row.description,
-      isDelete: 1,
-    },
-  });
-
   const data = {
     sheetId: realSheetId,
     type: row.type,
@@ -461,9 +457,9 @@ async function upsertJobOrder(
     isDelete: 1,
   };
 
-  if (existing) {
+  if (existingId != null) {
     await prisma.jobOrder.update({
-      where: { id: existing.id },
+      where: { id: existingId },
       data,
     });
     return 'updated';
@@ -473,20 +469,12 @@ async function upsertJobOrder(
   }
 }
 
-// Hàm upsertJobBooking: xử lý upsertJobBooking
+// Hàm upsertJobBooking: tạo mới hoặc cập nhật theo id đã khớp sẵn
 async function upsertJobBooking(
   row: ImportBookingRow,
-  realSheetId: number
+  realSheetId: number,
+  existingId: number | null = null
 ): Promise<'created' | 'updated'> {
-  const existing = await prisma.jobBooking.findFirst({
-    where: {
-      sheetId: realSheetId,
-      type: row.type,
-      description: row.description,
-      isDelete: 1,
-    },
-  });
-
   const pretax = row.pretaxAmount ?? 0;
   const rate = row.taxRate ?? 0;
   // Thuế 5% theo hóa đơn thực tế: thuế = trước thuế x 5/95, làm tròn đồng
@@ -509,9 +497,9 @@ async function upsertJobBooking(
     isDelete: 1,
   };
 
-  if (existing) {
+  if (existingId != null) {
     await prisma.jobBooking.update({
-      where: { id: existing.id },
+      where: { id: existingId },
       data,
     });
     return 'updated';
@@ -521,27 +509,19 @@ async function upsertJobBooking(
   }
 }
 
-// Hàm upsertDebitNote: xử lý upsertDebitNote
+// Hàm upsertDebitNote: tạo mới hoặc cập nhật theo id đã khớp sẵn
 async function upsertDebitNote(
   row: ImportDebitRow,
-  realSheetId: number
+  realSheetId: number,
+  existingId: number | null = null
 ): Promise<'created' | 'updated'> {
-  const existing = await prisma.debitNote.findFirst({
-    where: {
-      sheetId: realSheetId,
-      type: row.type,
-      invoiceNumber: row.invoiceNumber,
-      isDelete: 1,
-    },
-  });
-
   const qty = row.quantity ?? 1;
   const priceVnd = row.priceVnd ?? 0;
   const priceUsd = row.priceUsd ?? 0;
   const currency = row.currency ?? 'VND';
   const totalRaw = currency === 'USD'
-    ? Math.round(row.priceUsd! * qty * 100) / 100
-    : Math.round(row.priceVnd! * qty * 100) / 100;
+    ? Math.round((priceUsd) * qty * 100) / 100
+    : Math.round((priceVnd) * qty * 100) / 100;
 
   const data = {
     sheetId: realSheetId,
@@ -559,9 +539,9 @@ async function upsertDebitNote(
     isDelete: 1,
   };
 
-  if (existing) {
+  if (existingId != null) {
     await prisma.debitNote.update({
-      where: { id: existing.id },
+      where: { id: existingId },
       data,
     });
     return 'updated';
@@ -585,9 +565,19 @@ export async function createTrackingSheetsFromImport(
   let updated = 0;
   const createdSheets = new Map<number, number>(); // temp index -> real sheetId
 
-  // 0. sheet chính phải đúng tên "Phieu theo doi" và có dữ liệu (không sai tên im lặng)
-  if (data.sheets.length === 0) {
-    validationErrors.push({ row: 1, field: 'Phieu theo doi', message: 'Không tìm thấy sheet "Phieu theo doi" hoặc sheet không có dòng dữ liệu' });
+  // 0. File phải có ít nhất một dòng dữ liệu (sheet "Phieu theo doi" hoặc các sheet con).
+  // Cho phép chỉ nhập Job Order / Job Booking / Debit Note theo mã phiếu có sẵn.
+  if (
+    data.sheets.length === 0 &&
+    data.orders.length === 0 &&
+    data.bookings.length === 0 &&
+    data.debits.length === 0
+  ) {
+    validationErrors.push({
+      row: 1,
+      field: 'Phieu theo doi',
+      message: 'Không tìm thấy dữ liệu trong file (sheet "Phieu theo doi" và các sheet Job Order / Job Booking / Debit Note đều trống)',
+    });
   }
 
   // 1. Validate all sheets first
@@ -647,54 +637,139 @@ export async function createTrackingSheetsFromImport(
     }
   }
 
-  // 2. Upsert job orders
+  // 2. Job Order: gom nhóm theo (phiếu, type, description) rồi ghép cặp theo thứ tự với
+  // các dòng hiện có -> nhiều dòng trùng mô tả không ghi đè/gộp mất nhau.
+  const orderGroups = new Map<string, { realId: number; rows: ImportOrderRow[] }>();
   for (const o of data.orders) {
-    const realId = await resolveSheetId(String(o.sheetId), createdSheets);
+    const realId = await resolveSheetId(String(o.sheetId), createdSheets, branch);
     if (!realId) {
       errors.push(`Job Order type="${o.type}": sheetId "${o.sheetId}" không hợp lệ`);
       continue;
     }
+    const key = `${realId}\u0001${o.type}\u0001${o.description ?? ''}`;
+    let g = orderGroups.get(key);
+    if (!g) {
+      g = { realId, rows: [] };
+      orderGroups.set(key, g);
+    }
+    g.rows.push(o);
+  }
+  for (const g of orderGroups.values()) {
+    const first = g.rows[0];
+    let existingRows: Array<{ id: number }> = [];
     try {
-      const action = await upsertJobOrder(o, realId);
-      applied.push(`Job Order type="${o.type}" (sheetId=${realId}): ${action === 'created' ? 'tạo mới' : 'cập nhật'}`);
-      if (action === 'created') created++;
-      else updated++;
+      existingRows = await prisma.jobOrder.findMany({
+        where: { sheetId: g.realId, type: first.type, description: first.description ?? null, isDelete: 1 },
+        orderBy: { id: 'asc' },
+        select: { id: true },
+      });
     } catch (e) {
-      errors.push(`Job Order sheetId=${realId}: ${e instanceof Error ? e.message : String(e)}`);
+      errors.push(`Job Order sheetId=${g.realId}: ${e instanceof Error ? e.message : String(e)}`);
+      continue;
+    }
+    for (let i = 0; i < g.rows.length; i++) {
+      const o = g.rows[i];
+      const targetId = existingRows[i]?.id ?? null;
+      try {
+        const action = await upsertJobOrder(o, g.realId, targetId);
+        applied.push(`Job Order type="${o.type}" (sheetId=${g.realId}): ${action === 'created' ? 'tạo mới' : 'cập nhật'}`);
+        if (action === 'created') created++;
+        else updated++;
+      } catch (e) {
+        errors.push(`Job Order sheetId=${g.realId}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   }
 
-  // 3. Upsert job bookings
+  // 3. Job Booking: gom nhóm theo (phiếu, type, description) rồi ghép cặp theo thứ tự
+  const bookingGroups = new Map<string, { realId: number; rows: ImportBookingRow[] }>();
   for (const b of data.bookings) {
-    const realId = await resolveSheetId(String(b.sheetId), createdSheets);
+    const realId = await resolveSheetId(String(b.sheetId), createdSheets, branch);
     if (!realId) {
       errors.push(`Job Booking type="${b.type}": sheetId "${b.sheetId}" không hợp lệ`);
       continue;
     }
+    const key = `${realId}\u0001${b.type}\u0001${b.description ?? ''}`;
+    let g = bookingGroups.get(key);
+    if (!g) {
+      g = { realId, rows: [] };
+      bookingGroups.set(key, g);
+    }
+    g.rows.push(b);
+  }
+  for (const g of bookingGroups.values()) {
+    const first = g.rows[0];
+    let existingRows: Array<{ id: number }> = [];
     try {
-      const action = await upsertJobBooking(b, realId);
-      applied.push(`Job Booking type="${b.type}" (sheetId=${realId}): ${action === 'created' ? 'tạo mới' : 'cập nhật'}`);
-      if (action === 'created') created++;
-      else updated++;
+      existingRows = await prisma.jobBooking.findMany({
+        where: { sheetId: g.realId, type: first.type, description: first.description ?? null, isDelete: 1 },
+        orderBy: { id: 'asc' },
+        select: { id: true },
+      });
     } catch (e) {
-      errors.push(`Job Booking sheetId=${realId}: ${e instanceof Error ? e.message : String(e)}`);
+      errors.push(`Job Booking sheetId=${g.realId}: ${e instanceof Error ? e.message : String(e)}`);
+      continue;
+    }
+    for (let i = 0; i < g.rows.length; i++) {
+      const b = g.rows[i];
+      const targetId = existingRows[i]?.id ?? null;
+      try {
+        const action = await upsertJobBooking(b, g.realId, targetId);
+        applied.push(`Job Booking type="${b.type}" (sheetId=${g.realId}): ${action === 'created' ? 'tạo mới' : 'cập nhật'}`);
+        if (action === 'created') created++;
+        else updated++;
+      } catch (e) {
+        errors.push(`Job Booking sheetId=${g.realId}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   }
 
-  // 4. Upsert debit notes
+  // 4. Debit Note: gom nhóm theo (phiếu, type, invoiceNumber). Trong nhóm ưu tiên ghép
+  // theo description (khớp đúng dòng cũ), còn lại ghép theo thứ tự -> không gộp mất dòng
+  // khi nhiều dòng cùng phiếu + cùng loại đều để trống invoiceNumber.
+  const debitGroups = new Map<string, { realId: number; rows: ImportDebitRow[] }>();
   for (const d of data.debits) {
-    const realId = await resolveSheetId(String(d.sheetId), createdSheets);
+    const realId = await resolveSheetId(String(d.sheetId), createdSheets, branch);
     if (!realId) {
       errors.push(`Debit Note type="${d.type}": sheetId "${d.sheetId}" không hợp lệ`);
       continue;
     }
+    const key = `${realId}\u0001${d.type}\u0001${d.invoiceNumber ?? ''}`;
+    let g = debitGroups.get(key);
+    if (!g) {
+      g = { realId, rows: [] };
+      debitGroups.set(key, g);
+    }
+    g.rows.push(d);
+  }
+  for (const g of debitGroups.values()) {
+    const first = g.rows[0];
+    let existingRows: Array<{ id: number; description: string | null }> = [];
     try {
-      const action = await upsertDebitNote(d, realId);
-      applied.push(`Debit Note type="${d.type}" (sheetId=${realId}): ${action === 'created' ? 'tạo mới' : 'cập nhật'}`);
-      if (action === 'created') created++;
-      else updated++;
+      existingRows = await prisma.debitNote.findMany({
+        where: { sheetId: g.realId, type: first.type, invoiceNumber: first.invoiceNumber ?? null, isDelete: 1 },
+        orderBy: { id: 'asc' },
+        select: { id: true, description: true },
+      });
     } catch (e) {
-      errors.push(`Debit Note sheetId=${realId}: ${e instanceof Error ? e.message : String(e)}`);
+      errors.push(`Debit Note sheetId=${g.realId}: ${e instanceof Error ? e.message : String(e)}`);
+      continue;
+    }
+    const used = new Set<number>();
+    for (const d of g.rows) {
+      const desc = d.description ?? null;
+      let target = existingRows.find((r) => !used.has(r.id) && (r.description ?? null) === desc);
+      if (!target) target = existingRows.find((r) => !used.has(r.id));
+      const targetId = target?.id ?? null;
+      if (targetId != null) used.add(targetId);
+      try {
+        const action = await upsertDebitNote(d, g.realId, targetId);
+        applied.push(`Debit Note type="${d.type}" (sheetId=${g.realId}): ${action === 'created' ? 'tạo mới' : 'cập nhật'}`);
+        if (action === 'created') created++;
+        else updated++;
+      } catch (e) {
+        errors.push(`Debit Note sheetId=${g.realId}: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   }
 

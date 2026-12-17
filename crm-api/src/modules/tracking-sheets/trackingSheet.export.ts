@@ -355,13 +355,15 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
   wsInstr.addRow(['1. Sheet "Phieu theo doi": Mỗi dòng = 1 phiếu CẦN CẬP NHẬT.']);
   wsInstr.addRow(['   - BẮT BUỘC nhập mã phiếu có sẵn vào cột sheetNumber (VD: J260918-001).']);
   wsInstr.addRow(['   - Import CHỈ CẬP NHẬT phiếu đã có, KHÔNG tạo phiếu mới. Mã không tồn tại -> báo lỗi dòng đó.']);
-  wsInstr.addRow(['   - Các cột khác ghi đè lên phiếu hiện có.']);
+  wsInstr.addRow(['   - Các cột khác: ô để trống = GIỮ NGUYÊN giá trị hiện có của phiếu (chỉ cột có nhập mới ghi đè).']);
   wsInstr.addRow(['   - containerNumber/customerId không bắt buộc. customerId, deliveryStaffId, createdById: nhập ID từ hệ thống.']);
   wsInstr.addRow(['   - Ngày nhập định dạng YYYY-MM-DD (ví dụ: 2026-09-15).']);
+  wsInstr.addRow(['   - Nếu chỉ muốn cập nhật Job Order / Job Booking / Debit Note thì có thể để trống sheet này (dùng mã phiếu ở cột sheetId).']);
   wsInstr.addRow(['']);
   wsInstr.addRow(['2. Sheet "Job Order", "Job Booking", "Debit Note": TÙY CHỌN.']);
   wsInstr.addRow(['   - sheetId: số thứ tự 1,2,3... tương ứng dòng trong sheet "Phieu theo doi" của cùng file, HOẶC mã phiếu có sẵn (VD: J260918-001).']);
-  wsInstr.addRow(['   - type: nhập đúng tên loại trong hệ thống (ví dụ: "Cược Cont", "Cược sửa chữa cont", "Our Company Pay"...).']);
+  wsInstr.addRow(['   - type: nhập đúng tên loại trong hệ thống (ví dụ: "Cược Cont", "Cược sửa chữa cont", "Our Company Pay", "Pay In Advance"...).']);
+  wsInstr.addRow(['   - Nhiều dòng trùng mô tả (Job Booking/Job Order) hoặc trùng loại + trống invoiceNumber (Debit Note) vẫn được giữ đủ, không gộp mất dòng.']);
   wsInstr.addRow(['']);
   wsInstr.addRow(['3. Quy trình import:']);
   wsInstr.addRow(['   a. Điền sheet "Phieu theo doi" (bắt buộc).']);
