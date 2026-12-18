@@ -60,7 +60,10 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
           if (data.errors?.length) {
             message.error(`Import có lỗi: ${data.errors.join('; ')}`);
           } else {
-            message.success(`Đã import ${data.created} phiếu, cập nhật ${data.updated} phiếu`);
+            message.success(`Đã import: thêm mới ${data.created}, cập nhật ${data.updated}`);
+            if (data.warnings?.length) {
+              message.warning(`Một số dòng bị bỏ qua: ${data.warnings.join('; ')}`, 8);
+            }
             onSaved?.();
             onClose();
           }
@@ -126,7 +129,7 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
     >
       <div className="space-y-4">
         <div className="text-sm text-gray-600">
-          <p>File Excel phải có các sheet: <strong>Phieu theo doi</strong> (bắt buộc), Job Order, Job Booking, Debit Note (tùy chọn).</p>
+          <p>File Excel dùng các sheet <strong>Job Order</strong>, <strong>Job Booking</strong>, <strong>Debit Note</strong> (sheet nào có dữ liệu thì nhập). Sheet <strong>Phieu theo doi</strong> là tùy chọn.</p>
           <p>Xem sheet <strong>Hướng dẫn</strong> trong file mẫu để biết chi tiết.</p>
         </div>
 
@@ -165,12 +168,14 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
         <div className="text-xs text-gray-500 pt-2 border-t">
           <strong>Lưu ý:</strong>
           <ul className="list-disc pl-4 mt-1 space-y-1">
-            <li><strong>Bắt buộc</strong> nhập mã phiếu có sẵn vào cột <code>sheetNumber</code> (VD: <code>J260918-001</code>)</li>
-            <li>Import <strong>chỉ cập nhật</strong> phiếu đã có, <strong>không tạo phiếu mới</strong>; mã không tồn tại sẽ báo lỗi</li>
+            <li>Chỉ cần nhập mã phiếu có sẵn vào cột <code>sheetId</code> của các sheet con (VD: <code>J260918-001</code>)</li>
+            <li>Sheet <code>Phieu theo doi</code> là <strong>tùy chọn</strong>: nếu dùng thì nhập mã phiếu cần cập nhật ở cột <code>sheetNumber</code>; dòng thiếu mã sẽ bị bỏ qua</li>
+            <li>Import <strong>chỉ cập nhật</strong> phiếu đã có, <strong>không tạo phiếu mới</strong>; mã sai/không đúng chi nhánh sẽ hủy cả file, không ghi dòng nào</li>
+            <li>File cần có ít nhất một dòng dữ liệu ở sheet con; các cột để trống sẽ giữ nguyên giá trị hiện có của phiếu</li>
             <li>Các cột <code>containerNumber</code>, <code>customerId</code> không bắt buộc, có thể để trống</li>
             <li><code>customerId</code>, <code>deliveryStaffId</code>, <code>createdById</code>: nếu nhập thì điền ID từ hệ thống</li>
             <li>Ngày nhập định dạng <code>YYYY-MM-DD</code> (ví dụ: <code>2026-09-15</code>)</li>
-            <li>Các sheet con dùng <code>sheetId</code> là số thứ tự 1,2,3... theo dòng phiếu, <strong>hoặc mã phiếu có sẵn</strong></li>
+            <li>Nếu có sheet <code>Phieu theo doi</code>, <code>sheetId</code> cũng có thể là số thứ tự 1,2,3... theo dòng phiếu</li>
           </ul>
         </div>
       </div>

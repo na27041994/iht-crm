@@ -99,6 +99,7 @@ trackingSheetRouter.post(
         updated: result.updated,
         errors: result.errors,
         validationErrors: result.validationErrors,
+        warnings: result.warnings ?? [],
         applied: result.applied ?? [],
         importLogId: importLog.id,
       });
