@@ -2,27 +2,6 @@ import ExcelJS from 'exceljs';
 import { prisma } from '../../lib/prisma.js';
 import { toScaled } from '../../lib/money.js';
 
-interface ImportSheetRow {
-  sheetNumber?: string | null;
-  containerNumber?: string | null;
-  customerId?: number | null;
-  fromLocation?: string | null;
-  toLocation?: string | null;
-  containerQuantity?: string | null;
-  etaDate?: Date | string | null;
-  nw?: number | null;
-  gw?: string | null;
-  customNo?: string | null;
-  declarationDate?: Date | string | null;
-  billNumber?: string | null;
-  invoiceNumber?: string | null;
-  phanLuong?: string | null;
-  note?: string | null;
-  createdById?: number | null;
-  consignee?: string | null;
-  shipper?: string | null;
-}
-
 interface ImportOrderRow {
   sheetId: number | string;
   type: string;
@@ -61,7 +40,6 @@ interface ImportDebitRow {
 }
 
 interface ParsedImportData {
-  sheets: ImportSheetRow[];
   orders: ImportOrderRow[];
   bookings: ImportBookingRow[];
   debits: ImportDebitRow[];
@@ -91,29 +69,6 @@ function toNumber(v: unknown): number | null {
   return Number.isNaN(n) ? null : n;
 }
 
-// Hàm toText: xử lý toText (giữ nguyên text, số -> chuỗi, trống -> null)
-function toText(v: unknown): string | null {
-  if (v == null) return null;
-  const s = String(v).trim();
-  return s === '' ? null : s;
-}
-
-// Sentinel cho ngày KHÔNG hợp lệ (để validate, không nuốt im lặng thành null)
-const INVALID_DATE = new Date(NaN);
-
-// Hàm toDate: xử lý toDate
-// - trống -> null
-// - ngày hợp lệ -> Date
-// - ngày không hợp lệ -> INVALID_DATE (sẽ bị validation bắt, không lặng lẽ bỏ qua)
-function toDate(v: unknown): Date | null {
-  if (v == null) return null;
-  if (v instanceof Date) return isNaN(v.getTime()) ? INVALID_DATE : v;
-  const s = String(v).trim();
-  if (!s) return null;
-  const d = new Date(s);
-  return isNaN(d.getTime()) ? INVALID_DATE : d;
-}
-
 // Hàm toInt: xử lý toInt
 function toInt(v: unknown): number | null {
   const n = toNumber(v);
@@ -121,15 +76,6 @@ function toInt(v: unknown): number | null {
 }
 
 // Column mappings (1-based index matching template column order)
-// sheetNumber: mã phiếu có sẵn (VD: J260918-001) để cập nhật phiếu; không tạo phiếu mới
-const SHEET_COLS: Record<string, number> = {
-  sheetNumber: 1,
-  containerNumber: 2, customerId: 3, fromLocation: 4, toLocation: 5,
-  containerQuantity: 6, etaDate: 7, nw: 8, gw: 9, customNo: 10,
-  declarationDate: 11, billNumber: 12, invoiceNumber: 13, phanLuong: 14,
-  note: 15, createdById: 16, consignee: 17, shipper: 18,
-};
-
 const ORDER_COLS: Record<string, number> = {
   sheetId: 1, type: 2, description: 3, pretaxAmount: 4, taxRate: 5,
   portAmt: 6, deliveryStaffId: 7, industry: 8,
@@ -172,35 +118,7 @@ function getCellValue(row: ExcelJS.Row, cols: Record<string, number>, key: strin
 }
 
 // Validation functions
-// Kiểm tra dữ liệu dòng phiếu theo dõi (containerNumber và customerId không còn bắt buộc).
-// Mã phiếu (sheetNumber) được kiểm tra tồn tại/chi nhánh trước khi ghi; dòng thiếu mã bị bỏ qua.
-async function validateSheetRow(row: ImportSheetRow, rowNum: number): Promise<ValidationError[]> {
-  const errors: ValidationError[] = [];
-
-  if (row.customerId) {
-    const customer = await prisma.customer.findUnique({ where: { id: row.customerId, isDelete: 1 } });
-    if (!customer) {
-      errors.push({ row: rowNum, field: 'customerId', message: `Khách hàng ID ${row.customerId} không tồn tại` });
-    }
-  }
-
-  if (row.createdById) {
-    const user = await prisma.user.findUnique({ where: { id: row.createdById, isActive: true } });
-    if (!user) errors.push({ row: rowNum, field: 'createdById', message: `Người tạo ID ${row.createdById} không tồn tại` });
-  }
-
-  if (row.etaDate != null && isNaN(new Date(row.etaDate).getTime())) {
-    errors.push({ row: rowNum, field: 'etaDate', message: 'Ngày ETA định dạng không hợp lệ (YYYY-MM-DD)' });
-  }
-
-  if (row.declarationDate != null && isNaN(new Date(row.declarationDate).getTime())) {
-    errors.push({ row: rowNum, field: 'declarationDate', message: 'Ngày tờ khai định dạng không hợp lệ (YYYY-MM-DD)' });
-  }
-
-  return errors;
-}
-
-// Middleware validate: kiểm tra schema zod cho body/query
+// Kiểm tra dữ liệu dòng Job Order (type, deliveryStaffId)
 async function validateOrderRow(row: ImportOrderRow, rowNum: number): Promise<ValidationError[]> {
   const errors: ValidationError[] = [];
 
@@ -248,51 +166,15 @@ export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer as any);
 
-  const sheets: ImportSheetRow[] = [];
   const orders: ImportOrderRow[] = [];
   const bookings: ImportBookingRow[] = [];
   const debits: ImportDebitRow[] = [];
   const warnings: string[] = [];
 
-  const wsSheet = wb.getWorksheet('Phieu theo doi');
-  if (wsSheet) {
-    wsSheet.eachRow({ includeEmpty: false }, (row, rowNum) => {
-      if (rowNum === 1) return; // header
-      const sheetNumberRaw = String(getCellValue(row, SHEET_COLS, 'sheetNumber') ?? '').trim();
-      const containerNumberRaw = String(getCellValue(row, SHEET_COLS, 'containerNumber') ?? '').trim();
-      const customerId = toInt(getCellValue(row, SHEET_COLS, 'customerId'));
-      // bỏ qua dòng hoàn toàn trống; chỉ cần MỘT trong MỌI cột có dữ liệu là giữ dòng
-      const anyCell = Object.values(SHEET_COLS).some((idx) => {
-        const v = normalizeCellValue(row.getCell(idx));
-        return v != null && String(v).trim() !== '';
-      });
-      if (!anyCell) return;
-      // Không còn tạo phiếu mới từ file: dòng thiếu mã phiếu chỉ cảnh báo và bỏ qua
-      if (!sheetNumberRaw) {
-        warnings.push(`Sheet "Phieu theo doi" dòng ${rowNum}: thiếu mã phiếu (sheetNumber) → bỏ qua`);
-        return;
-      }
-      sheets.push({
-        sheetNumber: sheetNumberRaw || null,
-        containerNumber: containerNumberRaw || null,
-        customerId: customerId ?? null,
-        fromLocation: String(getCellValue(row, SHEET_COLS, 'fromLocation') ?? '').trim() || null,
-        toLocation: String(getCellValue(row, SHEET_COLS, 'toLocation') ?? '').trim() || null,
-        containerQuantity: String(getCellValue(row, SHEET_COLS, 'containerQuantity') ?? '').trim() || null,
-        etaDate: toDate(getCellValue(row, SHEET_COLS, 'etaDate')),
-        nw: toNumber(getCellValue(row, SHEET_COLS, 'nw')),
-        gw: toText(getCellValue(row, SHEET_COLS, 'gw')),
-        customNo: String(getCellValue(row, SHEET_COLS, 'customNo') ?? '').trim() || null,
-        declarationDate: toDate(getCellValue(row, SHEET_COLS, 'declarationDate')),
-        billNumber: String(getCellValue(row, SHEET_COLS, 'billNumber') ?? '').trim() || null,
-        invoiceNumber: String(getCellValue(row, SHEET_COLS, 'invoiceNumber') ?? '').trim() || null,
-        phanLuong: String(getCellValue(row, SHEET_COLS, 'phanLuong') ?? '').trim() || null,
-        note: String(getCellValue(row, SHEET_COLS, 'note') ?? '').trim() || null,
-        createdById: toInt(getCellValue(row, SHEET_COLS, 'createdById')),
-        consignee: String(getCellValue(row, SHEET_COLS, 'consignee') ?? '').trim() || null,
-        shipper: String(getCellValue(row, SHEET_COLS, 'shipper') ?? '').trim() || null,
-      });
-    });
+  // Sheet "Phieu theo doi" đã bỏ khỏi quy trình import: cảnh báo và bỏ qua (không cập nhật
+  // thông tin phiếu từ Excel nữa; mọi thay đổi thực hiện trên hệ thống, import chỉ dùng mã phiếu).
+  if (wb.getWorksheet('Phieu theo doi')) {
+    warnings.push('Sheet "Phieu theo doi" không còn được sử dụng khi import → bỏ qua; hãy nhập mã phiếu có sẵn ở cột sheetId của các sheet con');
   }
 
   const wsOrder = wb.getWorksheet('Job Order');
@@ -383,7 +265,7 @@ export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData
     });
   }
 
-  return { sheets, orders, bookings, debits, warnings };
+  return { orders, bookings, debits, warnings };
 }
 
 // Tìm phiếu theo mã (không phân biệt hoa/thường, tự cắt khoảng trắng)
@@ -401,56 +283,6 @@ async function findExistingSheetByCode(code: string): Promise<ExistingSheetRef |
 // Chi nhánh chính (main) được thao tác mọi phiếu; chi nhánh phụ chỉ phiếu của mình
 function canUseSheetBranch(sheetBranch: string, branch?: string): boolean {
   return !branch || branch === 'main' || sheetBranch === branch;
-}
-
-// sheetId dạng số = số thứ tự dòng trong sheet "Phieu theo doi" của cùng file
-function parseTempSheetIndex(raw: string): number | null {
-  const s = String(raw ?? '').trim();
-  if (!s) return null;
-  const n = Number(s);
-  if (!isNaN(n) && Number.isInteger(n) && !s.includes('.') && !s.startsWith('0') && n > 0 && n <= 100000) {
-    return n;
-  }
-  return null;
-}
-
-// Cập nhật phiếu đã có (id đã được kiểm tra trước). KHÔNG tạo phiếu mới từ Excel.
-async function updateTrackingSheetFromImport(
-  row: ImportSheetRow,
-  existingId: number
-): Promise<{ id: number; action: 'updated' }> {
-  // Chỉ cập nhật các cột CÓ nhập; ô trống giữ nguyên giá trị hiện có của phiếu
-  // (tránh vô tình xóa trắng dữ liệu phiếu khi chỉ muốn cập nhật vài cột / chỉ cần dòng mã phiếu).
-  const updateData: Record<string, unknown> = {};
-  const setIfPresent = (key: string, value: unknown) => {
-    if (value !== null && value !== undefined) updateData[key] = value;
-  };
-  setIfPresent('containerNumber', row.containerNumber);
-  setIfPresent('customerId', row.customerId);
-  setIfPresent('fromLocation', row.fromLocation);
-  setIfPresent('toLocation', row.toLocation);
-  setIfPresent('containerQuantity', row.containerQuantity);
-  setIfPresent('etaDate', row.etaDate);
-  setIfPresent('nw', row.nw);
-  setIfPresent('gw', row.gw);
-  setIfPresent('customNo', row.customNo);
-  setIfPresent('declarationDate', row.declarationDate);
-  setIfPresent('billNumber', row.billNumber);
-  setIfPresent('invoiceNumber', row.invoiceNumber);
-  setIfPresent('phanLuong', row.phanLuong);
-  setIfPresent('note', row.note);
-  setIfPresent('consignee', row.consignee);
-  setIfPresent('shipper', row.shipper);
-  // KHÔNG ghi đè createdById (người tạo gốc) khi ô trống
-  if (row.createdById != null) updateData.createdById = row.createdById;
-  if (Object.keys(updateData).length === 0) {
-    return { id: existingId, action: 'updated' };
-  }
-  const updated = await prisma.trackingSheet.update({
-    where: { id: existingId },
-    data: updateData,
-  });
-  return { id: updated.id, action: 'updated' };
 }
 
 // Hàm upsertJobOrder: tạo mới hoặc cập nhật theo id đã khớp sẵn (ghép cặp theo nhóm, không gộp mất dòng trùng)
@@ -566,10 +398,11 @@ async function upsertDebitNote(
   }
 }
 
-// Tạo/cập nhật dữ liệu import. Chỉ cập nhật phiếu đã có, KHÔNG tạo phiếu mới từ Excel.
+// Tạo/cập nhật dữ liệu import từ các sheet con theo mã phiếu có sẵn.
+// Chỉ cập nhật phiếu đã có, KHÔNG tạo phiếu mới từ Excel.
 export async function createTrackingSheetsFromImport(
   data: ParsedImportData,
-  defaultCreatedById: number,
+  _defaultCreatedById: number,
   importLogId: number,
   branch?: string
 ): Promise<ImportResult> {
@@ -581,28 +414,20 @@ export async function createTrackingSheetsFromImport(
   let updated = 0;
   const resolvedSheetByRow = new Map<object, number>(); // dòng con -> sheetId thật
 
-  // 0. File phải có ít nhất một dòng dữ liệu (sheet "Phieu theo doi" hoặc các sheet con).
-  // Cho phép chỉ nhập Job Order / Job Booking / Debit Note theo mã phiếu có sẵn.
+  // 0. File phải có ít nhất một dòng dữ liệu ở các sheet con
   if (
-    data.sheets.length === 0 &&
     data.orders.length === 0 &&
     data.bookings.length === 0 &&
     data.debits.length === 0
   ) {
     validationErrors.push({
       row: 1,
-      field: 'Phieu theo doi',
-      message: 'Không tìm thấy dữ liệu trong file (sheet "Phieu theo doi" và các sheet Job Order / Job Booking / Debit Note đều trống)',
+      field: 'Job Order / Job Booking / Debit Note',
+      message: 'Không tìm thấy dữ liệu trong file (các sheet Job Order / Job Booking / Debit Note đều trống)',
     });
   }
 
   // 1. Validate all rows first
-  for (let i = 0; i < data.sheets.length; i++) {
-    const rowErrors = await validateSheetRow(data.sheets[i], i + 1);
-    validationErrors.push(...rowErrors);
-  }
-
-  // Validate child rows
   for (let i = 0; i < data.orders.length; i++) {
     const rowErrors = await validateOrderRow(data.orders[i], i + 1);
     validationErrors.push(...rowErrors);
@@ -616,9 +441,8 @@ export async function createTrackingSheetsFromImport(
     validationErrors.push(...rowErrors);
   }
 
-  // 2. Kiểm tra TRƯỚC toàn bộ mã phiếu (sheetNumber ở "Phieu theo doi" và sheetId ở sheet con):
-  //    mã phải tồn tại, chưa xóa và đúng chi nhánh; sheetId dạng số phải khớp dòng hợp lệ
-  //    trong sheet "Phieu theo doi". Có lỗi -> hủy cả file, không ghi bất kỳ dòng nào.
+  // 2. Kiểm tra TRƯỚC toàn bộ mã phiếu ở cột sheetId các sheet con:
+  //    mã phải tồn tại, chưa xóa và đúng chi nhánh. Có lỗi -> hủy cả file, không ghi dòng nào.
   const codeCache = new Map<string, ExistingSheetRef | null>();
   const getExistingSheet = async (code: string): Promise<ExistingSheetRef | null> => {
     const key = code.trim().toLowerCase();
@@ -627,25 +451,6 @@ export async function createTrackingSheetsFromImport(
     codeCache.set(key, found);
     return found;
   };
-
-  // tempIndex = i+1: thứ tự dòng phiếu hợp lệ trong sheet "Phieu theo doi"
-  const sheetIdByTempIndex = new Map<number, number>();
-  for (let i = 0; i < data.sheets.length; i++) {
-    const row = data.sheets[i];
-    const code = (row.sheetNumber ?? '').trim();
-    if (!code) continue; // parser đã lọc + cảnh báo; phòng khi gọi trực tiếp
-    const existing = await getExistingSheet(code);
-    if (!existing || !canUseSheetBranch(existing.branch, branch)) {
-      validationErrors.push({
-        row: i + 1,
-        field: 'sheetNumber',
-        message: `Mã phiếu "${code}" không tồn tại`,
-      });
-      continue;
-    }
-    sheetIdByTempIndex.set(i + 1, existing.id);
-    resolvedSheetByRow.set(row, existing.id);
-  }
 
   const resolveChildRow = async (
     rowObj: object,
@@ -656,20 +461,6 @@ export async function createTrackingSheetsFromImport(
     const raw = String(rawSheetId ?? '').trim();
     if (!raw) {
       validationErrors.push({ row: rowNum, field: 'sheetId', message: `${sheetName}: thiếu sheetId` });
-      return;
-    }
-    const tempIndex = parseTempSheetIndex(raw);
-    if (tempIndex != null) {
-      const id = sheetIdByTempIndex.get(tempIndex);
-      if (!id) {
-        validationErrors.push({
-          row: rowNum,
-          field: 'sheetId',
-          message: `${sheetName}: sheetId "${raw}" không khớp dòng nào trong sheet "Phieu theo doi"`,
-        });
-        return;
-      }
-      resolvedSheetByRow.set(rowObj, id);
       return;
     }
     const existing = await getExistingSheet(raw);
@@ -705,7 +496,7 @@ export async function createTrackingSheetsFromImport(
       where: { id: importLogId },
       data: {
         status: 'failed',
-        totalRows: data.sheets.length + data.orders.length + data.bookings.length + data.debits.length,
+        totalRows: data.orders.length + data.bookings.length + data.debits.length,
         errorRows: validationErrors.length,
         errorDetails: JSON.stringify(validationErrors),
         completedAt: new Date(),
@@ -714,21 +505,7 @@ export async function createTrackingSheetsFromImport(
     return { created: 0, updated: 0, errors, validationErrors, warnings, applied };
   }
 
-  // 3. Cập nhật tracking sheets đã tồn tại
-  for (const row of data.sheets) {
-    const realId = resolvedSheetByRow.get(row);
-    if (!realId) continue;
-    try {
-      const result = await updateTrackingSheetFromImport(row, realId);
-      applied.push(`Phiếu ${row.sheetNumber}: cập nhật (id=${result.id})`);
-      updated++;
-    } catch (e) {
-      const label = row.sheetNumber || `id ${realId}`;
-      errors.push(`Phiếu ${label}: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  }
-
-  // 4. Job Order: gom nhóm theo (phiếu, type, description) rồi ghép cặp theo thứ tự với
+  // 3. Job Order: gom nhóm theo (phiếu, type, description) rồi ghép cặp theo thứ tự với
   // các dòng hiện có -> nhiều dòng trùng mô tả không ghi đè/gộp mất nhau.
   const orderGroups = new Map<string, { realId: number; rows: ImportOrderRow[] }>();
   for (const o of data.orders) {
@@ -769,7 +546,7 @@ export async function createTrackingSheetsFromImport(
     }
   }
 
-  // 5. Job Booking: gom nhóm theo (phiếu, type, description) rồi ghép cặp theo thứ tự
+  // 4. Job Booking: gom nhóm theo (phiếu, type, description) rồi ghép cặp theo thứ tự
   const bookingGroups = new Map<string, { realId: number; rows: ImportBookingRow[] }>();
   for (const b of data.bookings) {
     const realId = resolvedSheetByRow.get(b);
@@ -809,7 +586,7 @@ export async function createTrackingSheetsFromImport(
     }
   }
 
-  // 6. Debit Note: gom nhóm theo (phiếu, type, invoiceNumber). Trong nhóm ưu tiên ghép
+  // 5. Debit Note: gom nhóm theo (phiếu, type, invoiceNumber). Trong nhóm ưu tiên ghép
   // theo description (khớp đúng dòng cũ), còn lại ghép theo thứ tự -> không gộp mất dòng
   // khi nhiều dòng cùng phiếu + cùng loại đều để trống invoiceNumber.
   const debitGroups = new Map<string, { realId: number; rows: ImportDebitRow[] }>();
@@ -860,7 +637,7 @@ export async function createTrackingSheetsFromImport(
     where: { id: importLogId },
     data: {
       status: errors.length > 0 ? 'partial' : 'completed',
-      totalRows: data.sheets.length + data.orders.length + data.bookings.length + data.debits.length,
+      totalRows: data.orders.length + data.bookings.length + data.debits.length,
       successRows: created + updated,
       errorRows: errors.length,
       errorDetails: errors.length > 0 ? JSON.stringify(errors) : null,
