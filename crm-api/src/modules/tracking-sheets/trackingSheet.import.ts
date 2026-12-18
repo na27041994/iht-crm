@@ -3,6 +3,7 @@ import { prisma } from '../../lib/prisma.js';
 import { toScaled } from '../../lib/money.js';
 
 interface ImportOrderRow {
+  rowNum?: number;
   sheetId: number | string;
   type: string;
   description?: string | null;
@@ -15,6 +16,7 @@ interface ImportOrderRow {
 }
 
 interface ImportBookingRow {
+  rowNum?: number;
   sheetId: number | string;
   type: string;
   description?: string | null;
@@ -26,6 +28,7 @@ interface ImportBookingRow {
 }
 
 interface ImportDebitRow {
+  rowNum?: number;
   sheetId: number | string;
   type: string;
   invoiceNumber?: string | null;
@@ -193,6 +196,7 @@ export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData
         return;
       }
       orders.push({
+        rowNum,
         sheetId: String(sheetId).trim(),
         type,
         description: String(getCellValue(row, ORDER_COLS, 'description') ?? '').trim() || null,
@@ -222,6 +226,7 @@ export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData
         return;
       }
       bookings.push({
+        rowNum,
         sheetId: String(sheetId).trim(),
         type,
         description: String(getCellValue(row, BOOKING_COLS, 'description') ?? '').trim() || null,
@@ -250,6 +255,7 @@ export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData
         return;
       }
       debits.push({
+        rowNum,
         sheetId: String(sheetId).trim(),
         type,
         invoiceNumber: String(getCellValue(row, DEBIT_COLS, 'invoiceNumber') ?? '').trim() || null,
@@ -429,15 +435,15 @@ export async function createTrackingSheetsFromImport(
 
   // 1. Validate all rows first
   for (let i = 0; i < data.orders.length; i++) {
-    const rowErrors = await validateOrderRow(data.orders[i], i + 1);
+    const rowErrors = await validateOrderRow(data.orders[i], data.orders[i].rowNum ?? i + 1);
     validationErrors.push(...rowErrors);
   }
   for (let i = 0; i < data.bookings.length; i++) {
-    const rowErrors = await validateBookingRow(data.bookings[i], i + 1);
+    const rowErrors = await validateBookingRow(data.bookings[i], data.bookings[i].rowNum ?? i + 1);
     validationErrors.push(...rowErrors);
   }
   for (let i = 0; i < data.debits.length; i++) {
-    const rowErrors = await validateDebitRow(data.debits[i], i + 1);
+    const rowErrors = await validateDebitRow(data.debits[i], data.debits[i].rowNum ?? i + 1);
     validationErrors.push(...rowErrors);
   }
 
@@ -476,13 +482,13 @@ export async function createTrackingSheetsFromImport(
   };
 
   for (let i = 0; i < data.orders.length; i++) {
-    await resolveChildRow(data.orders[i], data.orders[i].sheetId, 'Job Order', i + 1);
+    await resolveChildRow(data.orders[i], data.orders[i].sheetId, 'Job Order', data.orders[i].rowNum ?? i + 1);
   }
   for (let i = 0; i < data.bookings.length; i++) {
-    await resolveChildRow(data.bookings[i], data.bookings[i].sheetId, 'Job Booking', i + 1);
+    await resolveChildRow(data.bookings[i], data.bookings[i].sheetId, 'Job Booking', data.bookings[i].rowNum ?? i + 1);
   }
   for (let i = 0; i < data.debits.length; i++) {
-    await resolveChildRow(data.debits[i], data.debits[i].sheetId, 'Debit Note', i + 1);
+    await resolveChildRow(data.debits[i], data.debits[i].sheetId, 'Debit Note', data.debits[i].rowNum ?? i + 1);
   }
 
   // Add validation errors to errors array

@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, useRef } from 'react';
-import { App, Button, Modal, Upload, message, Progress } from 'antd';
+import { App, Alert, Button, Modal, Upload, message, Progress } from 'antd';
 import { UploadOutlined, DownloadOutlined } from '@ant-design/icons';
-import { apiDownload } from '@/lib/api';
+import { apiDownload, API_BASE } from '@/lib/api';
 
 interface ImportExcelModalProps {
   open: boolean;
@@ -16,6 +16,8 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [errorList, setErrorList] = useState<string[]>([]);
+  const [warningList, setWarningList] = useState<string[]>([]);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
 
   // Hàm handleDownloadTemplate: xử lý handleDownloadTemplate
@@ -41,6 +43,8 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
     }
     setUploading(true);
     setProgress(0);
+    setErrorList([]);
+    setWarningList([]);
 
     const xhr = new XMLHttpRequest();
     xhrRef.current = xhr;
@@ -58,7 +62,9 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
         try {
           const data = JSON.parse(xhr.responseText);
           if (data.errors?.length) {
-            message.error(`Import có lỗi: ${data.errors.join('; ')}`);
+            setErrorList(data.errors);
+            setWarningList(Array.isArray(data.warnings) ? data.warnings : []);
+            message.error('Import bị hủy: file có lỗi dữ liệu, không có dòng nào được ghi');
           } else {
             message.success(`Đã import: thêm mới ${data.created}, cập nhật ${data.updated}`);
             if (data.warnings?.length) {
@@ -68,13 +74,18 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
             onClose();
           }
         } catch {
+          setErrorList(['Phản hồi không hợp lệ từ server']);
           message.error('Phản hồi không hợp lệ từ server');
         }
       } else {
         try {
           const data = JSON.parse(xhr.responseText);
-          message.error(data.error || 'Import thất bại');
+          const msg = data.error || 'Import thất bại';
+          const detail = data.detail ? `: ${data.detail}` : '';
+          setErrorList([`${msg}${detail}`]);
+          message.error(msg);
         } catch {
+          setErrorList([`Import thất bại (HTTP ${xhr.status})`]);
           message.error('Import thất bại');
         }
       }
@@ -84,6 +95,7 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
     xhr.addEventListener('error', () => {
       setUploading(false);
       setProgress(0);
+      setErrorList(['Lỗi kết nối đến server']);
       message.error('Lỗi kết nối đến server');
       setFile(null);
     });
@@ -94,7 +106,7 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
       setFile(null);
     });
 
-    xhr.open('POST', '/api/tracking-sheets/import-excel');
+    xhr.open('POST', `${API_BASE}/tracking-sheets/import-excel`);
     xhr.setRequestHeader('Authorization', `Bearer ${localStorage.getItem('accessToken')}`);
     const formData = new FormData();
     formData.append('file', file!);
@@ -110,6 +122,8 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
     setUploading(false);
     setProgress(0);
     setFile(null);
+    setErrorList([]);
+    setWarningList([]);
     onClose();
   };
 
@@ -143,6 +157,8 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
             maxCount={1}
             beforeUpload={(f) => {
               setFile(f as File);
+              setErrorList([]);
+              setWarningList([]);
               return false; // chọn file xong bấm "Import ngay" để tự upload
             }}
           >
@@ -170,6 +186,36 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
 
         {file && !uploading && (
           <p className="text-sm text-gray-500">Đã chọn: {file.name}</p>
+        )}
+
+        {errorList.length > 0 && (
+          <Alert
+            type="error"
+            showIcon
+            message="Import bị hủy - không có dữ liệu nào được ghi"
+            description={
+              <ul className="list-disc pl-4 mt-1 space-y-1 max-h-60 overflow-auto">
+                {errorList.map((err, idx) => (
+                  <li key={idx}>{err}</li>
+                ))}
+              </ul>
+            }
+          />
+        )}
+
+        {warningList.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            message="Cảnh báo"
+            description={
+              <ul className="list-disc pl-4 mt-1 space-y-1 max-h-40 overflow-auto">
+                {warningList.map((w, idx) => (
+                  <li key={idx}>{w}</li>
+                ))}
+              </ul>
+            }
+          />
         )}
 
         <div className="text-xs text-gray-500 pt-2 border-t">
