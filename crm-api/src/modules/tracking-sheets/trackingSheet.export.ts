@@ -258,52 +258,8 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
     ws.views = [{ state: 'frozen', ySplit: 1 }];
   }
 
-  const SHEET_COLS: Partial<ExcelJS.Column>[] = [
-    { header: 'sheetNumber (mã phiếu có sẵn - tùy chọn)', key: 'sheetNumber', width: 30 },
-    { header: 'containerNumber', key: 'containerNumber', width: 18 },
-    { header: 'customerId', key: 'customerId', width: 12 },
-    { header: 'fromLocation', key: 'fromLocation', width: 18 },
-    { header: 'toLocation', key: 'toLocation', width: 18 },
-    { header: 'containerQuantity', key: 'containerQuantity', width: 14 },
-    { header: 'etaDate (YYYY-MM-DD)', key: 'etaDate', width: 18 },
-    { header: 'nw', key: 'nw', width: 10 },
-    { header: 'gw', key: 'gw', width: 10 },
-    { header: 'customNo', key: 'customNo', width: 15 },
-    { header: 'declarationDate (YYYY-MM-DD)', key: 'declarationDate', width: 18 },
-    { header: 'billNumber', key: 'billNumber', width: 15 },
-    { header: 'invoiceNumber', key: 'invoiceNumber', width: 15 },
-    { header: 'phanLuong', key: 'phanLuong', width: 14 },
-    { header: 'note', key: 'note', width: 25 },
-    { header: 'createdById', key: 'createdById', width: 12 },
-    { header: 'consignee', key: 'consignee', width: 26 },
-    { header: 'shipper', key: 'shipper', width: 26 },
-  ];
-
-  const wsSheet = wb.addWorksheet('Phieu theo doi');
-  setup(wsSheet, SHEET_COLS);
-  wsSheet.addRow({
-    sheetNumber: 'J260918-001',
-    containerNumber: 'MSKU1234567',
-    customerId: 1,
-    fromLocation: 'Hà Nội',
-    toLocation: 'TP.HCM',
-    containerQuantity: '1',
-    etaDate: '2026-09-15',
-    nw: 20000,
-    gw: 22000,
-    customNo: 'HD2026001',
-    declarationDate: '2026-09-10',
-    billNumber: 'BILL001',
-    invoiceNumber: 'INV001',
-    phanLuong: 'Xanh',
-    note: 'Ghi chú mẫu',
-    createdById: 1,
-    consignee: 'CONG TY C',
-    shipper: 'CONG TY S',
-  });
-
   const ORDER_COLS: Partial<ExcelJS.Column>[] = [
-    { header: 'sheetId* (mã phiếu có sẵn hoặc số thứ tự)', key: 'sheetId', width: 28 },
+    { header: 'sheetId* (mã phiếu có sẵn)', key: 'sheetId', width: 24 },
     { header: 'type*', key: 'type', width: 20 },
     { header: 'description', key: 'description', width: 22 },
     { header: 'pretaxAmount', key: 'pretaxAmount', width: 14 },
@@ -315,10 +271,10 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
   ];
   const wsOrder = wb.addWorksheet('Job Order');
   setup(wsOrder, ORDER_COLS);
-  wsOrder.addRow({ sheetId: 1, type: 'Chi Trực Tiếp', description: 'Cước tàu', pretaxAmount: 5000000, taxRate: 10, portAmt: 5500000, deliveryStaffId: '', industry: '', note: 'Mẫu job order' });
+  wsOrder.addRow({ sheetId: 'J260918-001', type: 'Chi Trực Tiếp', description: 'Cước tàu', pretaxAmount: 5000000, taxRate: 10, portAmt: 5500000, deliveryStaffId: '', industry: '', note: 'Mẫu job order' });
 
   const BOOKING_COLS: Partial<ExcelJS.Column>[] = [
-    { header: 'sheetId* (mã phiếu có sẵn hoặc số thứ tự)', key: 'sheetId', width: 28 },
+    { header: 'sheetId* (mã phiếu có sẵn)', key: 'sheetId', width: 24 },
     { header: 'type*', key: 'type', width: 20 },
     { header: 'description', key: 'description', width: 22 },
     { header: 'unit', key: 'unit', width: 10 },
@@ -329,10 +285,10 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
   ];
   const wsBooking = wb.addWorksheet('Job Booking');
   setup(wsBooking, BOOKING_COLS);
-  wsBooking.addRow({ sheetId: 1, type: 'Cược Cont', description: 'Cước tàu', unit: 'Cont', quantity: 1, pretaxAmount: 5000000, taxRate: 10, note: 'Mẫu job booking' });
+  wsBooking.addRow({ sheetId: 'J260918-001', type: 'Cược Cont', description: 'Cước tàu', unit: 'Cont', quantity: 1, pretaxAmount: 5000000, taxRate: 10, note: 'Mẫu job booking' });
 
   const DEBIT_COLS: Partial<ExcelJS.Column>[] = [
-    { header: 'sheetId* (mã phiếu có sẵn hoặc số thứ tự)', key: 'sheetId', width: 28 },
+    { header: 'sheetId* (mã phiếu có sẵn)', key: 'sheetId', width: 24 },
     { header: 'type*', key: 'type', width: 18 },
     { header: 'invoiceNumber', key: 'invoiceNumber', width: 15 },
     { header: 'description', key: 'description', width: 22 },
@@ -346,31 +302,29 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
   ];
   const wsDebit = wb.addWorksheet('Debit Note');
   setup(wsDebit, DEBIT_COLS);
-  wsDebit.addRow({ sheetId: 1, type: 'Local charges', invoiceNumber: 'INV001', description: 'Local charges', unit: 'Cont', currency: 'VND', quantity: 1, priceVnd: 5000000, taxRate: 8, priceUsd: 200, exchangeRate: 25000 });
+  wsDebit.addRow({ sheetId: 'J260918-001', type: 'Local charges', invoiceNumber: 'INV001', description: 'Local charges', unit: 'Cont', currency: 'VND', quantity: 1, priceVnd: 5000000, taxRate: 8, priceUsd: 200, exchangeRate: 25000 });
 
   const wsInstr = wb.addWorksheet('Hướng dẫn');
   wsInstr.columns = [{ width: 120 }];
   wsInstr.addRow(['HƯỚNG DẪN NHẬP EXCEL NHANH']);
   wsInstr.addRow(['']);
-  wsInstr.addRow(['1. Sheet "Phieu theo doi": TÙY CHỌN. Mỗi dòng = 1 phiếu CẦN CẬP NHẬT.']);
-  wsInstr.addRow(['   - Nhập mã phiếu có sẵn vào cột sheetNumber (VD: J260918-001). Dòng để trống mã phiếu sẽ bị bỏ qua.']);
-  wsInstr.addRow(['   - Import CHỈ CẬP NHẬT phiếu đã có, KHÔNG tạo phiếu mới. Mã không tồn tại/khác chi nhánh -> báo lỗi và hủy cả file.']);
-  wsInstr.addRow(['   - Các cột khác: ô để trống = GIỮ NGUYÊN giá trị hiện có của phiếu (chỉ cột có nhập mới ghi đè).']);
-  wsInstr.addRow(['   - containerNumber/customerId không bắt buộc. customerId, deliveryStaffId, createdById: nhập ID từ hệ thống.']);
-  wsInstr.addRow(['   - Ngày nhập định dạng YYYY-MM-DD (ví dụ: 2026-09-15).']);
-  wsInstr.addRow(['   - Có thể bỏ hẳn sheet này nếu chỉ muốn cập nhật Job Order / Job Booking / Debit Note bằng mã phiếu ở cột sheetId.']);
-  wsInstr.addRow(['']);
-  wsInstr.addRow(['2. Sheet "Job Order", "Job Booking", "Debit Note": TÙY CHỌN (có thể chỉ nhập các sheet con, không cần "Phieu theo doi").']);
-  wsInstr.addRow(['   - sheetId: nhập mã phiếu có sẵn (VD: J260918-001), HOẶC số thứ tự 1,2,3... tương ứng dòng trong sheet "Phieu theo doi" của cùng file.']);
+  wsInstr.addRow(['1. Các sheet dữ liệu: "Job Order", "Job Booking", "Debit Note". Sheet nào có dữ liệu thì nhập sheet đó.']);
+  wsInstr.addRow(['   - sheetId: nhập mã phiếu có sẵn trong hệ thống (VD: J260918-001). Mỗi dòng con gắn vào phiếu theo mã này.']);
   wsInstr.addRow(['   - type: nhập đúng tên loại trong hệ thống (ví dụ: "Cược Cont", "Cược sửa chữa cont", "Our Company Pay", "Pay In Advance"...).']);
   wsInstr.addRow(['   - Nhiều dòng trùng mô tả (Job Booking/Job Order) hoặc trùng loại + trống invoiceNumber (Debit Note) vẫn được giữ đủ, không gộp mất dòng.']);
-  wsInstr.addRow(['   - File cần có ít nhất một dòng dữ liệu ở một trong các sheet con.']);
+  wsInstr.addRow(['   - File cần có ít nhất một dòng dữ liệu ở một trong các sheet trên.']);
+  wsInstr.addRow(['   - Dòng thiếu type hoặc sheetId sẽ bị bỏ qua và có cảnh báo khi import.']);
+  wsInstr.addRow(['']);
+  wsInstr.addRow(['2. Quy tắc cập nhật:']);
+  wsInstr.addRow(['   - Import CHỈ CẬP NHẬT phiếu đã có, KHÔNG tạo phiếu mới. Mã không tồn tại/khác chi nhánh -> báo lỗi và hủy cả file.']);
+  wsInstr.addRow(['   - Dòng cũ cùng loại + mô tả (Job Order/Job Booking) hoặc cùng loại + invoiceNumber (Debit Note) sẽ được cập nhật; chưa có thì thêm mới.']);
+  wsInstr.addRow(['   - Không còn sheet "Phieu theo doi": thông tin phiếu (container, khách hàng, ngày...) cập nhật trực tiếp trên hệ thống.']);
   wsInstr.addRow(['']);
   wsInstr.addRow(['3. Quy trình import:']);
-  wsInstr.addRow(['   a. Nhập mã phiếu có sẵn ở cột sheetId của các sheet con (và/hoặc sheet "Phieu theo doi" nếu dùng).']);
+  wsInstr.addRow(['   a. Nhập mã phiếu có sẵn ở cột sheetId của các sheet con và điền dữ liệu cần cập nhật.']);
   wsInstr.addRow(['   b. Upload file .xlsx qua API /tracking-sheets/import-excel.']);
   wsInstr.addRow(['   c. Hệ thống kiểm tra TOÀN BỘ mã phiếu trước khi ghi: mã sai/khác chi nhánh -> hủy cả file, không ghi dòng nào.']);
-  wsInstr.addRow(['   d. Chỉ cập nhật phiếu đã có; thêm/cập nhật job orders/bookings/debits theo sheetId.']);
+  wsInstr.addRow(['   d. Thêm/cập nhật job orders/bookings/debits theo sheetId.']);
   wsInstr.addRow(['']);
   wsInstr.addRow(['4. Tải file mẫu này: GET /api/tracking-sheets/import-template']);
   wsInstr.getRow(1).font = { bold: true, size: 14, color: { argb: 'FF1F4E79' } };
