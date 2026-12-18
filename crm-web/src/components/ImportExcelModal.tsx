@@ -113,11 +113,6 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
     onClose();
   };
 
-  // Hàm handleChange: xử lý handleChange
-  const handleChange = (info: { file: File }) => {
-    setFile(info.file);
-  };
-
   return (
     <Modal
       title="Nhập phiếu theo dõi từ Excel"
@@ -140,19 +135,31 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
           <span className="text-sm text-gray-500">(xlsx)</span>
         </div>
 
-        <Upload
-          name="file"
-          accept=".xlsx,.xls"
-          fileList={file ? [{ uid: '1', name: file.name, status: 'done' }] : []}
-          onChange={({ file: f }) => f && setFile(f.originFileObj as File)}
-          onRemove={() => setFile(null)}
-          showUploadList
-          maxCount={1}
-        >
-          <Button icon={<UploadOutlined />} disabled={uploading || !file} type="primary">
+        <div className="flex flex-wrap items-center gap-2">
+          <Upload
+            name="file"
+            accept=".xlsx,.xls"
+            showUploadList={false}
+            maxCount={1}
+            beforeUpload={(f) => {
+              setFile(f as File);
+              return false; // chọn file xong bấm "Import ngay" để tự upload
+            }}
+          >
+            <Button icon={<UploadOutlined />} disabled={uploading}>
+              Chọn file Excel
+            </Button>
+          </Upload>
+          <Button
+            type="primary"
+            icon={<UploadOutlined />}
+            loading={uploading}
+            disabled={!file || uploading}
+            onClick={handleUpload}
+          >
             {uploading ? `Đang import... ${progress}%` : 'Import ngay'}
           </Button>
-        </Upload>
+        </div>
 
         {uploading && (
           <div className="space-y-2">
