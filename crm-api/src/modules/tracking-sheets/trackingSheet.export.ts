@@ -228,7 +228,9 @@ export async function buildTrackingSheetsWorkbook(sheets: TrackingSheetWithRelat
 }
 
 // Tạo file mẫu Excel để import
-export async function buildImportTemplateWorkbook(): Promise<Buffer> {
+export async function buildImportTemplateWorkbook(
+  staffOptions: Array<{ id: number; fullName: string }> = []
+): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'I.H.T Logistics';
   wb.created = new Date();
@@ -282,10 +284,33 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
     { header: 'pretaxAmount', key: 'pretaxAmount', width: 14 },
     { header: 'taxRate', key: 'taxRate', width: 10 },
     { header: 'note', key: 'note', width: 20 },
+    { header: 'createdById (Người nhập - chỉ admin chọn NV khác)', key: 'createdById', width: 38 },
   ];
   const wsBooking = wb.addWorksheet('Job Booking');
   setup(wsBooking, BOOKING_COLS);
-  wsBooking.addRow({ sheetId: 'J260918-001', type: 'Cược Cont', description: 'Cước tàu', unit: 'Cont', quantity: 1, pretaxAmount: 5000000, taxRate: 10, note: 'Mẫu job booking' });
+  wsBooking.addRow({ sheetId: 'J260918-001', type: 'Cược Cont', description: 'Cước tàu', unit: 'Cont', quantity: 1, pretaxAmount: 5000000, taxRate: 10, note: 'Mẫu job booking', createdById: '' });
+
+  // Danh sách nhân viên đang hoạt động + dropdown chọn Người nhập cho Job Booking (cột I)
+  if (staffOptions.length > 0) {
+    const wsStaff = wb.addWorksheet('Nhân viên');
+    setup(wsStaff, [
+      { header: 'ID', key: 'id', width: 10 },
+      { header: 'Họ tên', key: 'fullName', width: 30 },
+      { header: 'Giá trị chọn cho createdById', key: 'label', width: 36 },
+    ]);
+    for (const s of staffOptions) {
+      wsStaff.addRow({ id: s.id, fullName: s.fullName, label: `${s.fullName} (#${s.id})` });
+    }
+    (wsBooking as any).dataValidations.add('I2:I500', {
+      type: 'list',
+      allowBlank: true,
+      formulae: [`'Nhân viên'!$C$2:$C$${staffOptions.length + 1}`],
+      showErrorMessage: true,
+      errorStyle: 'information',
+      errorTitle: 'Chọn Người nhập',
+      error: 'Chọn nhân viên trong danh sách (hoặc gõ ID/họ tên/email). Chỉ admin được chọn nhân viên khác.',
+    });
+  }
 
   const DEBIT_COLS: Partial<ExcelJS.Column>[] = [
     { header: 'sheetId* (mã phiếu có sẵn)', key: 'sheetId', width: 24 },
@@ -314,6 +339,8 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
   wsInstr.addRow(['   - type: nhập tên loại trong hệ thống, KHÔNG phân biệt chữ hoa/thường — hệ thống tự chuẩn hóa về tên chuẩn (VD: "our company pay" → "Our Company Pay", "PAY IN ADVANCE" → "Pay In Advance").']);
   wsInstr.addRow(['     Các loại thường dùng: Our Company Pay, Pay In Advance, Chi Trực Tiếp, Trucking Fee, Cược Cont, Cược sửa chữa cont, Refund khách hàng, Refund hãng tàu, Refund đại lý.']);
   wsInstr.addRow(['   - Debit Note: currency chỉ nhận VND hoặc USD; giá VND nhập priceVnd, giá USD nhập priceUsd + exchangeRate.']);
+  wsInstr.addRow(['   - createdById (Job Booking - Người nhập): để trống = người đang import. CHỈ ADMIN được chọn nhân viên khác: chọn từ dropdown cột createdById (file tải từ hệ thống có sheet "Nhân viên") hoặc ghi ID / email / họ tên.']);
+  wsInstr.addRow(['     Nhân viên thường chỉ được để trống hoặc chọn chính mình; chọn người khác sẽ báo lỗi và hủy cả file.']);
   wsInstr.addRow(['   - Nhiều dòng trùng mô tả (Job Booking/Job Order) hoặc trùng loại + trống invoiceNumber (Debit Note) vẫn được giữ đủ, không gộp mất dòng.']);
   wsInstr.addRow(['   - File cần có ít nhất một dòng dữ liệu ở một trong các sheet trên.']);
   wsInstr.addRow(['   - Dòng thiếu type hoặc sheetId sẽ bị bỏ qua và có cảnh báo khi import.']);

@@ -25,6 +25,10 @@ interface ImportBookingRow {
   pretaxAmount?: number | null;
   taxRate?: number | null;
   note?: string | null;
+  // Giá trị ô createdById (ID / email / họ tên / "Họ tên (#ID)") do người import nhập
+  createdByRef?: string | null;
+  // Nhân viên đích đã được xác thực (chỉ admin mới được chọn người khác)
+  resolvedCreatedBy?: { id: number; fullName: string };
 }
 
 interface ImportDebitRow {
@@ -154,7 +158,7 @@ const ORDER_COLS: Record<string, number> = {
 
 const BOOKING_COLS: Record<string, number> = {
   sheetId: 1, type: 2, description: 3, unit: 4, quantity: 5,
-  pretaxAmount: 6, taxRate: 7, note: 8,
+  pretaxAmount: 6, taxRate: 7, note: 8, createdById: 9,
 };
 
 const DEBIT_COLS: Record<string, number> = {
@@ -309,6 +313,106 @@ function normalizeImportType(value: unknown): string {
   return raw;
 }
 
+// Chuẩn hóa chuỗi so khớp nhân viên (NFC, gộp khoảng trắng, bỏ khoảng trắng đầu/cuối)
+function normalizeStaffText(value: unknown): string {
+  return String(value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
+}
+
+// Nhân viên đang hoạt động + hàm xác định "Người nhập" từ ID / email / họ tên / "Họ tên (#ID)".
+// Chỉ trả về nhân viên còn hiệu lực (isDelete=1, isActive=true).
+type StaffResolveResult =
+  | { ok: true; user: { id: number; fullName: string } }
+  | { ok: false; code: 'EMPLOYEE_NOT_FOUND' | 'EMPLOYEE_AMBIGUOUS'; message: string };
+
+async function buildStaffResolver(): Promise<(raw: string) => StaffResolveResult> {
+  const users = await prisma.user.findMany({
+    where: { isDelete: 1, isActive: true },
+    select: { id: true, fullName: true, email: true },
+    orderBy: { fullName: 'asc' },
+  });
+  const byId = new Map<number, { id: number; fullName: string }>();
+  const byEmail = new Map<string, { id: number; fullName: string }>();
+  const byName = new Map<string, Array<{ id: number; fullName: string }>>();
+  for (const u of users) {
+    const opt = { id: u.id, fullName: u.fullName };
+    byId.set(opt.id, opt);
+    if (u.email) byEmail.set(normalizeStaffText(u.email).toLowerCase(), opt);
+    const key = normalizeStaffText(u.fullName).toLowerCase();
+    const list = byName.get(key) ?? [];
+    list.push(opt);
+    byName.set(key, list);
+  }
+
+  return (raw: string): StaffResolveResult => {
+    const value = normalizeStaffText(raw);
+    if (!value) {
+      return { ok: false, code: 'EMPLOYEE_NOT_FOUND', message: 'Thiếu thông tin nhân viên' };
+    }
+    // Giá trị chọn từ dropdown trong file mẫu: "Họ tên (#ID)"
+    const labelMatch = value.match(/^(.*?)\s*\(#(\d+)\)$/);
+    if (labelMatch) {
+      const id = Number(labelMatch[2]);
+      const hit = byId.get(id);
+      if (hit) return { ok: true, user: hit };
+      return { ok: false, code: 'EMPLOYEE_NOT_FOUND', message: `Nhân viên ID ${id} không tồn tại hoặc đã ngừng hoạt động` };
+    }
+    if (/^\d+$/.test(value)) {
+      const id = Number(value);
+      const hit = byId.get(id);
+      if (hit) return { ok: true, user: hit };
+      return { ok: false, code: 'EMPLOYEE_NOT_FOUND', message: `Nhân viên ID ${id} không tồn tại hoặc đã ngừng hoạt động` };
+    }
+    if (value.includes('@')) {
+      const hit = byEmail.get(value.toLowerCase());
+      if (hit) return { ok: true, user: hit };
+      return { ok: false, code: 'EMPLOYEE_NOT_FOUND', message: `Không tìm thấy nhân viên đang hoạt động với email "${value}"` };
+    }
+    const hits = byName.get(value.toLowerCase()) ?? [];
+    if (hits.length === 1) return { ok: true, user: hits[0] };
+    if (hits.length > 1) {
+      return {
+        ok: false,
+        code: 'EMPLOYEE_AMBIGUOUS',
+        message: `Có ${hits.length} nhân viên cùng tên "${value}", hãy nhập ID hoặc email (VD: ${hits.map((h) => `${h.fullName} (#${h.id})`).join(', ')})`,
+      };
+    }
+    return { ok: false, code: 'EMPLOYEE_NOT_FOUND', message: `Không tìm thấy nhân viên đang hoạt động với tên/ID "${value}"` };
+  };
+}
+
+// Xác thực ô createdById của Job Booking: chỉ admin được chọn nhân viên khác.
+function validateBookingCreator(
+  row: ImportBookingRow,
+  rowNum: number,
+  ctx: { actorId: number; actorIsAdmin: boolean; resolveStaff: (raw: string) => StaffResolveResult },
+): ValidationError[] {
+  const rawRef = normalizeStaffText(row.createdByRef);
+  if (!rawRef) return [];
+  const res = ctx.resolveStaff(rawRef);
+  if (!res.ok) {
+    return [{
+      row: rowNum,
+      sheet: 'Job Booking',
+      field: 'createdById',
+      value: rawRef,
+      code: res.code,
+      message: res.message,
+    }];
+  }
+  if (!ctx.actorIsAdmin && res.user.id !== ctx.actorId) {
+    return [{
+      row: rowNum,
+      sheet: 'Job Booking',
+      field: 'createdById',
+      value: rawRef,
+      code: 'CREATED_BY_ADMIN_ONLY',
+      message: `Chỉ admin mới được chọn nhân viên khác làm Người nhập (đã chọn "${res.user.fullName}" #${res.user.id})`,
+    }];
+  }
+  row.resolvedCreatedBy = { id: res.user.id, fullName: res.user.fullName };
+  return [];
+}
+
 // Phân tích file Excel import thành các dòng
 export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData> {
   const wb = new ExcelJS.Workbook();
@@ -383,6 +487,7 @@ export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData
         pretaxAmount: toNumber(getCellValue(row, BOOKING_COLS, 'pretaxAmount')),
         taxRate: toNumber(getCellValue(row, BOOKING_COLS, 'taxRate')),
         note: String(getCellValue(row, BOOKING_COLS, 'note') ?? '').trim() || null,
+        createdByRef: String(getCellValue(row, BOOKING_COLS, 'createdById') ?? '').trim() || null,
       });
     });
   }
@@ -478,7 +583,8 @@ async function upsertJobOrder(
 async function upsertJobBooking(
   row: ImportBookingRow,
   realSheetId: number,
-  existingId: number | null = null
+  existingId: number | null = null,
+  creator?: { id: number; fullName: string } | null
 ): Promise<'created' | 'updated'> {
   const pretax = row.pretaxAmount ?? 0;
   const rate = row.taxRate ?? 0;
@@ -500,6 +606,7 @@ async function upsertJobBooking(
     total: toScaled(total) as unknown as number,
     note: row.note,
     isDelete: 1,
+    ...(creator ? { createdById: creator.id, createdByName: creator.fullName } : {}),
   };
 
   if (existingId != null) {
@@ -560,7 +667,7 @@ async function upsertDebitNote(
 // Chỉ cập nhật phiếu đã có, KHÔNG tạo phiếu mới từ Excel.
 export async function createTrackingSheetsFromImport(
   data: ParsedImportData,
-  _defaultCreatedById: number,
+  defaultCreatedById: number,
   importLogId: number,
   branch?: string
 ): Promise<ImportResult> {
@@ -571,6 +678,17 @@ export async function createTrackingSheetsFromImport(
   let created = 0;
   let updated = 0;
   const resolvedSheetByRow = new Map<object, number>(); // dòng con -> sheetId thật
+
+  // Người đang import (lấy role mới từ DB, không tin token) + thông tin người nhập mặc định
+  const actor = await prisma.user.findUnique({
+    where: { id: defaultCreatedById },
+    select: { id: true, role: true, fullName: true, isDelete: true, isActive: true },
+  });
+  const actorActive = Boolean(actor && actor.isDelete === 1 && actor.isActive);
+  const actorIsAdmin = actorActive && actor!.role === 'admin';
+  const actorCreator = actorActive ? { id: actor!.id, fullName: actor!.fullName } : null;
+  const hasExplicitBookingCreator = data.bookings.some((b) => normalizeStaffText(b.createdByRef) !== '');
+  const resolveStaff = hasExplicitBookingCreator ? await buildStaffResolver() : null;
 
   // 0. File phải có ít nhất một dòng dữ liệu ở các sheet con
   if (
@@ -596,8 +714,17 @@ export async function createTrackingSheetsFromImport(
     validationErrors.push(...rowErrors);
   }
   for (let i = 0; i < data.bookings.length; i++) {
-    const rowErrors = await validateBookingRow(data.bookings[i], data.bookings[i].rowNum ?? i + 1);
+    const row = data.bookings[i];
+    const rowNum = row.rowNum ?? i + 1;
+    const rowErrors = await validateBookingRow(row, rowNum);
     validationErrors.push(...rowErrors);
+    if (resolveStaff) {
+      validationErrors.push(...validateBookingCreator(row, rowNum, {
+        actorId: defaultCreatedById,
+        actorIsAdmin,
+        resolveStaff,
+      }));
+    }
   }
   for (let i = 0; i < data.debits.length; i++) {
     const rowErrors = await validateDebitRow(data.debits[i], data.debits[i].rowNum ?? i + 1);
@@ -787,8 +914,13 @@ export async function createTrackingSheetsFromImport(
     for (let i = 0; i < g.rows.length; i++) {
       const b = g.rows[i];
       const targetId = existingRows[i]?.id ?? null;
+      // Tạo mới: createdById do admin chọn (nếu có) hoặc người đang import.
+      // Cập nhật: chỉ admin đổi Người nhập khi có nhập createdById; để trống giữ nguyên người cũ.
+      const creator = targetId == null
+        ? (b.resolvedCreatedBy ?? actorCreator)
+        : (actorIsAdmin && normalizeStaffText(b.createdByRef) !== '' ? b.resolvedCreatedBy : null);
       try {
-        const action = await upsertJobBooking(b, g.realId, targetId);
+        const action = await upsertJobBooking(b, g.realId, targetId, creator);
         applied.push(`Job Booking type="${b.type}" (sheetId=${g.realId}): ${action === 'created' ? 'tạo mới' : 'cập nhật'}`);
         if (action === 'created') created++;
         else updated++;

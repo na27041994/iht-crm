@@ -340,7 +340,8 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
             <li>Các dòng dữ liệu trong file mẫu chỉ là ví dụ — hãy xóa hoặc thay thế trước khi import</li>
             <li>Import <strong>chỉ cập nhật</strong> phiếu đã có, <strong>không tạo phiếu mới</strong>; mã sai/không đúng chi nhánh sẽ hủy cả file, không ghi dòng nào</li>
             <li>File cần có ít nhất một dòng dữ liệu; dòng thiếu <code>type</code> hoặc <code>sheetId</code> sẽ bị bỏ qua và có cảnh báo</li>
-            <li><code>customerId</code>, <code>deliveryStaffId</code>, <code>createdById</code>: nếu nhập thì điền ID từ hệ thống</li>
+            <li><code>deliveryStaffId</code> (Job Order): nếu nhập thì điền ID nhân viên giao nhận trong hệ thống</li>
+            <li><code>createdById</code> (Job Booking - Người nhập): để trống = người đang import; <strong>chỉ admin</strong> được chọn nhân viên khác (chọn từ danh sách trong file mẫu hoặc ghi ID/họ tên/email). Nhân viên thường chọn người khác sẽ bị hủy cả file</li>
             <li>Ngày nhập định dạng <code>YYYY-MM-DD</code> (ví dụ: <code>2026-09-15</code>)</li>
           </ul>
         </div>

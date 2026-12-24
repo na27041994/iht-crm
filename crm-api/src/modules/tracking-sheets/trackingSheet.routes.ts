@@ -52,8 +52,23 @@ const importHistoryQuery = z.object({
 trackingSheetRouter.get(
   '/import-template',
   requirePermission('tracking_sheet_import_history', 'view'),
-  asyncHandler(async (_req, res) => {
-    const buffer = await buildImportTemplateWorkbook();
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const actor = await prisma.user.findUnique({
+      where: { id: req.user!.sub },
+      select: { id: true, role: true, fullName: true, isDelete: true, isActive: true },
+    });
+    const isAdmin = actor?.role === 'admin' && actor.isDelete === 1 && actor.isActive;
+    // Chỉ admin mới thấy danh sách đầy đủ để chọn nhân viên khác; nhân viên thường chỉ có chính mình
+    const staffOptions = isAdmin
+      ? await prisma.user.findMany({
+          where: { isDelete: 1, isActive: true },
+          select: { id: true, fullName: true },
+          orderBy: { fullName: 'asc' },
+        })
+      : actor && actor.isDelete === 1 && actor.isActive
+        ? [{ id: actor.id, fullName: actor.fullName }]
+        : [];
+    const buffer = await buildImportTemplateWorkbook(staffOptions);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="mau-nhap-phieu-theo-doi.xlsx"');
     res.send(buffer);
