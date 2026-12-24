@@ -309,8 +309,11 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
   wsInstr.addRow(['HƯỚNG DẪN NHẬP EXCEL NHANH']);
   wsInstr.addRow(['']);
   wsInstr.addRow(['1. Các sheet dữ liệu: "Job Order", "Job Booking", "Debit Note". Sheet nào có dữ liệu thì nhập sheet đó.']);
-  wsInstr.addRow(['   - sheetId: nhập mã phiếu có sẵn trong hệ thống (VD: J260918-001). Mỗi dòng con gắn vào phiếu theo mã này.']);
-  wsInstr.addRow(['   - type: nhập đúng tên loại trong hệ thống (ví dụ: "Cược Cont", "Cược sửa chữa cont", "Our Company Pay", "Pay In Advance"...).']);
+  wsInstr.addRow(['   - Các dòng dữ liệu có sẵn trong file mẫu này chỉ là VÍ DỤ — hãy XÓA hoặc thay thế trước khi import.']);
+  wsInstr.addRow(['   - sheetId: nhập MÃ PHIẾU CÓ SẴN trong hệ thống (VD: J260918-001), KHÔNG nhập số thứ tự dòng (1, 2, 3...). Mã phải tồn tại và đúng chi nhánh.']);
+  wsInstr.addRow(['   - type: nhập tên loại trong hệ thống, KHÔNG phân biệt chữ hoa/thường — hệ thống tự chuẩn hóa về tên chuẩn (VD: "our company pay" → "Our Company Pay", "PAY IN ADVANCE" → "Pay In Advance").']);
+  wsInstr.addRow(['     Các loại thường dùng: Our Company Pay, Pay In Advance, Chi Trực Tiếp, Trucking Fee, Cược Cont, Cược sửa chữa cont, Refund khách hàng, Refund hãng tàu, Refund đại lý.']);
+  wsInstr.addRow(['   - Debit Note: currency chỉ nhận VND hoặc USD; giá VND nhập priceVnd, giá USD nhập priceUsd + exchangeRate.']);
   wsInstr.addRow(['   - Nhiều dòng trùng mô tả (Job Booking/Job Order) hoặc trùng loại + trống invoiceNumber (Debit Note) vẫn được giữ đủ, không gộp mất dòng.']);
   wsInstr.addRow(['   - File cần có ít nhất một dòng dữ liệu ở một trong các sheet trên.']);
   wsInstr.addRow(['   - Dòng thiếu type hoặc sheetId sẽ bị bỏ qua và có cảnh báo khi import.']);
@@ -321,7 +324,7 @@ export async function buildImportTemplateWorkbook(): Promise<Buffer> {
   wsInstr.addRow(['   - Không còn sheet "Phieu theo doi": thông tin phiếu (container, khách hàng, ngày...) cập nhật trực tiếp trên hệ thống.']);
   wsInstr.addRow(['']);
   wsInstr.addRow(['3. Quy trình import:']);
-  wsInstr.addRow(['   a. Nhập mã phiếu có sẵn ở cột sheetId của các sheet con và điền dữ liệu cần cập nhật.']);
+  wsInstr.addRow(['   a. Nhập mã phiếu có sẵn ở cột sheetId của các sheet con và điền dữ liệu cần cập nhật (nhớ xóa các dòng ví dụ).']);
   wsInstr.addRow(['   b. Upload file .xlsx qua API /tracking-sheets/import-excel.']);
   wsInstr.addRow(['   c. Hệ thống kiểm tra TOÀN BỘ mã phiếu trước khi ghi: mã sai/khác chi nhánh -> hủy cả file, không ghi dòng nào.']);
   wsInstr.addRow(['   d. Thêm/cập nhật job orders/bookings/debits theo sheetId.']);

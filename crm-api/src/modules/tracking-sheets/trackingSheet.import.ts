@@ -164,6 +164,35 @@ async function validateDebitRow(row: ImportDebitRow, rowNum: number): Promise<Va
   return errors;
 }
 
+// Danh sách loại chuẩn (đồng bộ với crm-web/src/lib/jobTypes.ts)
+const CANONICAL_JOB_TYPES = [
+  'Our Company Pay',
+  'Pay In Advance',
+  'Chi Trực Tiếp',
+  'Trucking Fee',
+  'Cược Cont',
+  'Cược sửa chữa cont',
+  'Refund khách hàng',
+  'Refund hãng tàu',
+  'Refund đại lý',
+];
+
+// Hàm normalizeTypeKey: chuẩn hóa khóa so khớp loại (không phân biệt hoa/thường, khoảng trắng)
+function normalizeTypeKey(value: string): string {
+  return value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+const CANONICAL_JOB_TYPE_BY_KEY = new Map(
+  CANONICAL_JOB_TYPES.map((type) => [normalizeTypeKey(type), type])
+);
+
+// Hàm normalizeImportType: nhập hoa/thường đều được, trả về tên loại chuẩn nếu khớp
+function normalizeImportType(value: unknown): string {
+  const raw = String(value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  if (!raw) return '';
+  return CANONICAL_JOB_TYPE_BY_KEY.get(normalizeTypeKey(raw)) ?? raw;
+}
+
 // Phân tích file Excel import thành các dòng
 export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData> {
   const wb = new ExcelJS.Workbook();
@@ -189,7 +218,7 @@ export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData
         return v != null && String(v).trim() !== '';
       });
       if (!anyCell) return;
-      const type = String(getCellValue(row, ORDER_COLS, 'type') ?? '').trim();
+      const type = normalizeImportType(getCellValue(row, ORDER_COLS, 'type'));
       const sheetId = getCellValue(row, ORDER_COLS, 'sheetId');
       if (!type || sheetId == null || String(sheetId).trim() === '') {
         warnings.push(`Sheet "Job Order" dòng ${rowNum}: thiếu type hoặc sheetId → bỏ qua`);
@@ -219,7 +248,7 @@ export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData
         return v != null && String(v).trim() !== '';
       });
       if (!anyCell) return;
-      const type = String(getCellValue(row, BOOKING_COLS, 'type') ?? '').trim();
+      const type = normalizeImportType(getCellValue(row, BOOKING_COLS, 'type'));
       const sheetId = getCellValue(row, BOOKING_COLS, 'sheetId');
       if (!type || sheetId == null || String(sheetId).trim() === '') {
         warnings.push(`Sheet "Job Booking" dòng ${rowNum}: thiếu type hoặc sheetId → bỏ qua`);
@@ -248,7 +277,7 @@ export async function parseImportExcel(buffer: Buffer): Promise<ParsedImportData
         return v != null && String(v).trim() !== '';
       });
       if (!anyCell) return;
-      const type = String(getCellValue(row, DEBIT_COLS, 'type') ?? '').trim();
+      const type = normalizeImportType(getCellValue(row, DEBIT_COLS, 'type'));
       const sheetId = getCellValue(row, DEBIT_COLS, 'sheetId');
       if (!type || sheetId == null || String(sheetId).trim() === '') {
         warnings.push(`Sheet "Debit Note" dòng ${rowNum}: thiếu type hoặc sheetId → bỏ qua`);

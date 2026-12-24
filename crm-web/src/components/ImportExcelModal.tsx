@@ -221,7 +221,9 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
         <div className="text-xs text-gray-500 pt-2 border-t">
           <strong>Lưu ý:</strong>
           <ul className="list-disc pl-4 mt-1 space-y-1">
-            <li>Nhập mã phiếu có sẵn vào cột <code>sheetId</code> của các sheet con (VD: <code>J260918-001</code>)</li>
+            <li>Nhập mã phiếu có sẵn vào cột <code>sheetId</code> của các sheet con (VD: <code>J260918-001</code>), không nhập số thứ tự dòng 1, 2, 3...</li>
+            <li>Cột <code>type</code> không phân biệt chữ hoa/thường, hệ thống tự chuẩn hóa về tên loại chuẩn (VD: <code>our company pay</code> → <code>Our Company Pay</code>)</li>
+            <li>Các dòng dữ liệu trong file mẫu chỉ là ví dụ — hãy xóa hoặc thay thế trước khi import</li>
             <li>Import <strong>chỉ cập nhật</strong> phiếu đã có, <strong>không tạo phiếu mới</strong>; mã sai/không đúng chi nhánh sẽ hủy cả file, không ghi dòng nào</li>
             <li>File cần có ít nhất một dòng dữ liệu; dòng thiếu <code>type</code> hoặc <code>sheetId</code> sẽ bị bỏ qua và có cảnh báo</li>
             <li><code>customerId</code>, <code>deliveryStaffId</code>, <code>createdById</code>: nếu nhập thì điền ID từ hệ thống</li>
