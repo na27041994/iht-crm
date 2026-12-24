@@ -11,14 +11,85 @@ interface ImportExcelModalProps {
   onSaved?: () => void;
 }
 
+interface ImportValidationError {
+  row: number;
+  sheet?: string;
+  field: string;
+  value?: string | number | null;
+  code?: string;
+  message: string;
+}
+
+interface ImportResponse {
+  success?: boolean;
+  status?: 'completed' | 'cancelled_validation' | 'partial';
+  created?: number;
+  updated?: number;
+  errors?: string[];
+  validationErrors?: ImportValidationError[];
+  warnings?: string[];
+  applied?: string[];
+  error?: string;
+  detail?: string;
+  importLogId?: number;
+}
+
+interface ValidationGroup {
+  key: string;
+  message: string;
+  code?: string;
+  sheets: Array<{ sheet: string; rows: number[] }>;
+  totalRows: number;
+}
+
+// Gom các lỗi cùng nguyên nhân + cùng giá trị (VD cùng mã phiếu sai) thành 1 nhóm
+// kèm danh sách sheet/dòng để thông báo ngắn gọn, dễ đọc.
+function groupValidationErrors(items: ImportValidationError[]): ValidationGroup[] {
+  const groups: ValidationGroup[] = [];
+  const byKey = new Map<string, ValidationGroup>();
+  for (const item of items) {
+    const key = `${item.code ?? ''}\u0001${item.field}\u0001${String(item.value ?? '')}\u0001${item.message}`;
+    let group = byKey.get(key);
+    if (!group) {
+      group = { key, message: item.message, code: item.code, sheets: [], totalRows: 0 };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    if (item.code === 'NO_DATA') continue;
+    const sheetName = item.sheet ?? '';
+    let sheetEntry = group.sheets.find((s) => s.sheet === sheetName);
+    if (!sheetEntry) {
+      sheetEntry = { sheet: sheetName, rows: [] };
+      group.sheets.push(sheetEntry);
+    }
+    if (!sheetEntry.rows.includes(item.row)) sheetEntry.rows.push(item.row);
+    group.totalRows++;
+  }
+  for (const g of groups) {
+    for (const s of g.sheets) s.rows.sort((a, b) => a - b);
+  }
+  return groups;
+}
+
 export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcelModalProps) {
   const { message } = App.useApp();
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [errorTitle, setErrorTitle] = useState('');
+  const [errorType, setErrorType] = useState<'error' | 'warning'>('error');
   const [errorList, setErrorList] = useState<string[]>([]);
+  const [validationErrors, setValidationErrors] = useState<ImportValidationError[]>([]);
   const [warningList, setWarningList] = useState<string[]>([]);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
+
+  const clearMessages = () => {
+    setErrorTitle('');
+    setErrorType('error');
+    setErrorList([]);
+    setValidationErrors([]);
+    setWarningList([]);
+  };
 
   // Hàm handleDownloadTemplate: xử lý handleDownloadTemplate
   const handleDownloadTemplate = async () => {
@@ -43,8 +114,7 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
     }
     setUploading(true);
     setProgress(0);
-    setErrorList([]);
-    setWarningList([]);
+    clearMessages();
 
     const xhr = new XMLHttpRequest();
     xhrRef.current = xhr;
@@ -60,26 +130,49 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
       setProgress(0);
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
-          const data = JSON.parse(xhr.responseText);
-          if (data.errors?.length) {
-            setErrorList(data.errors);
-            setWarningList(Array.isArray(data.warnings) ? data.warnings : []);
-            message.error('Import bị hủy: file có lỗi dữ liệu, không có dòng nào được ghi');
-          } else {
-            message.success(`Đã import: thêm mới ${data.created}, cập nhật ${data.updated}`);
-            if (data.warnings?.length) {
-              message.warning(`Một số dòng bị bỏ qua: ${data.warnings.join('; ')}`, 8);
+          const data: ImportResponse = JSON.parse(xhr.responseText);
+          const warnings = Array.isArray(data.warnings) ? data.warnings : [];
+          const status = data.status
+            ?? (data.success && !data.errors?.length
+              ? 'completed'
+              : (data.validationErrors?.length ? 'cancelled_validation' : 'partial'));
+          if (status === 'completed') {
+            setWarningList(warnings);
+            message.success(`Đã import: thêm mới ${data.created ?? 0}, cập nhật ${data.updated ?? 0}`);
+            if (warnings.length) {
+              message.warning(`Một số dòng bị bỏ qua: ${warnings.join('; ')}`, 8);
             }
             onSaved?.();
             onClose();
+          } else if (status === 'partial') {
+            const written = (data.created ?? 0) + (data.updated ?? 0);
+            const errorCount = data.errors?.length ?? data.validationErrors?.length ?? 0;
+            setErrorTitle(`Import hoàn tất một phần — đã ghi ${written} dòng, còn ${errorCount} lỗi`);
+            setErrorType('warning');
+            setErrorList(data.errors ?? []);
+            setValidationErrors(data.validationErrors ?? []);
+            setWarningList(warnings);
+            message.warning(`Import hoàn tất một phần: đã ghi ${written} dòng, còn ${errorCount} lỗi`);
+            onSaved?.();
+          } else {
+            setErrorTitle('Import bị hủy — không có dữ liệu nào được ghi');
+            setErrorType('error');
+            setErrorList(data.errors ?? []);
+            setValidationErrors(data.validationErrors ?? []);
+            setWarningList(warnings);
+            message.error('Import bị hủy: file có lỗi dữ liệu, không có dòng nào được ghi');
           }
         } catch {
+          setErrorTitle('Import thất bại');
+          setErrorType('error');
           setErrorList(['Phản hồi không hợp lệ từ server']);
           message.error('Phản hồi không hợp lệ từ server');
         }
       } else {
+        setErrorTitle('Import thất bại');
+        setErrorType('error');
         try {
-          const data = JSON.parse(xhr.responseText);
+          const data: ImportResponse = JSON.parse(xhr.responseText);
           const msg = data.error || 'Import thất bại';
           const detail = data.detail ? `: ${data.detail}` : '';
           setErrorList([`${msg}${detail}`]);
@@ -95,6 +188,8 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
     xhr.addEventListener('error', () => {
       setUploading(false);
       setProgress(0);
+      setErrorTitle('Import thất bại');
+      setErrorType('error');
       setErrorList(['Lỗi kết nối đến server']);
       message.error('Lỗi kết nối đến server');
       setFile(null);
@@ -122,10 +217,11 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
     setUploading(false);
     setProgress(0);
     setFile(null);
-    setErrorList([]);
-    setWarningList([]);
+    clearMessages();
     onClose();
   };
+
+  const groupedErrors = groupValidationErrors(validationErrors);
 
   return (
     <Modal
@@ -157,8 +253,7 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
             maxCount={1}
             beforeUpload={(f) => {
               setFile(f as File);
-              setErrorList([]);
-              setWarningList([]);
+              clearMessages();
               return false; // chọn file xong bấm "Import ngay" để tự upload
             }}
           >
@@ -188,17 +283,34 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
           <p className="text-sm text-gray-500">Đã chọn: {file.name}</p>
         )}
 
-        {errorList.length > 0 && (
+        {errorTitle && (errorList.length > 0 || validationErrors.length > 0) && (
           <Alert
-            type="error"
+            type={errorType}
             showIcon
-            message="Import bị hủy - không có dữ liệu nào được ghi"
+            message={errorTitle}
             description={
-              <ul className="list-disc pl-4 mt-1 space-y-1 max-h-60 overflow-auto">
-                {errorList.map((err, idx) => (
-                  <li key={idx}>{err}</li>
-                ))}
-              </ul>
+              <div className="max-h-60 overflow-auto">
+                {groupedErrors.length > 0 ? (
+                  <ul className="list-disc pl-4 mt-1 space-y-2">
+                    {groupedErrors.map((g, idx) => (
+                      <li key={g.key || idx}>
+                        <div className="font-medium">{g.message}</div>
+                        {g.sheets.length > 0 && (
+                          <div className="text-xs text-gray-600 mt-0.5">
+                            {g.totalRows} dòng: {g.sheets.map((s) => `${s.sheet} dòng ${s.rows.join(', ')}`).join('; ')}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <ul className="list-disc pl-4 mt-1 space-y-1">
+                    {errorList.map((err, idx) => (
+                      <li key={idx}>{err}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             }
           />
         )}
@@ -207,7 +319,7 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
           <Alert
             type="warning"
             showIcon
-            message="Cảnh báo"
+            message={errorTitle ? 'Dòng bị bỏ qua / Cảnh báo' : 'Cảnh báo'}
             description={
               <ul className="list-disc pl-4 mt-1 space-y-1 max-h-40 overflow-auto">
                 {warningList.map((w, idx) => (

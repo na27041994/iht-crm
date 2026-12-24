@@ -95,6 +95,7 @@ trackingSheetRouter.post(
       const result = await createTrackingSheetsFromImport(data, req.user?.sub ?? 1, importLog.id, (req as AuthedRequest).user?.branch);
       res.json({
         success: result.errors.length === 0,
+        status: result.status,
         created: result.created,
         updated: result.updated,
         errors: result.errors,
