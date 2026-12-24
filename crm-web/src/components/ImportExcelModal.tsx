@@ -4,6 +4,7 @@ import { useState, useRef } from 'react';
 import { App, Alert, Button, Modal, Upload, message, Progress } from 'antd';
 import { UploadOutlined, DownloadOutlined } from '@ant-design/icons';
 import { apiDownload, API_BASE } from '@/lib/api';
+import { getTokenClient } from '@/lib/auth';
 
 interface ImportExcelModalProps {
   open: boolean;
@@ -202,7 +203,8 @@ export default function ImportExcelModal({ open, onClose, onSaved }: ImportExcel
     });
 
     xhr.open('POST', `${API_BASE}/tracking-sheets/import-excel`);
-    xhr.setRequestHeader('Authorization', `Bearer ${localStorage.getItem('accessToken')}`);
+    const token = getTokenClient();
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     const formData = new FormData();
     formData.append('file', file!);
     xhr.send(formData);
