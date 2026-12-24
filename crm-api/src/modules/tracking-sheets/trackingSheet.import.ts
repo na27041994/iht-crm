@@ -72,11 +72,71 @@ interface ImportResult {
   applied?: string[];
 }
 
-// Hàm toNumber: xử lý toNumber
+// Hàm toNumber: đọc số từ ô Excel, chấp nhận cả chuỗi có dấu phân cách nghìn
+// (VD: " 3.100.000 ", "3,100,000", "3 100 000", "8%", "1.234,56", "(1.000)").
 function toNumber(v: unknown): number | null {
   if (v == null || v === '') return null;
-  const n = Number(v);
-  return Number.isNaN(n) ? null : n;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (v instanceof Date) return null;
+
+  let raw = String(v).normalize('NFC').trim();
+  if (!raw) return null;
+
+  let parenNegative = false;
+  if (/^\(.*\)$/.test(raw)) {
+    parenNegative = true;
+    raw = raw.slice(1, -1).trim();
+  }
+
+  // Bỏ khoảng trắng và ký hiệu tiền tệ / phần trăm ở cuối
+  raw = raw.replace(/\s+/g, '');
+  raw = raw.replace(/(%|₫|đ|vnd|usd)$/i, '');
+  if (raw.startsWith('+')) raw = raw.slice(1);
+
+  let sign = 1;
+  if (raw.startsWith('-')) {
+    sign = -1;
+    raw = raw.slice(1);
+  }
+  if (!raw || !/^[0-9.,]+$/.test(raw)) return null;
+
+  const parsePlain = (s: string): number | null => {
+    if (!/^\d+(\.\d+)?$/.test(s)) return null;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const hasComma = raw.includes(',');
+  const hasDot = raw.includes('.');
+  let result: number | null = null;
+
+  if (hasComma && hasDot) {
+    // Dấu xuất hiện sau cùng là dấu thập phân (1.234,56 hoặc 1,234.56)
+    if (raw.lastIndexOf(',') > raw.lastIndexOf('.')) {
+      result = parsePlain(raw.replace(/\./g, '').replace(',', '.'));
+    } else {
+      result = parsePlain(raw.replace(/,/g, ''));
+    }
+  } else if (hasComma) {
+    if (/^\d{1,3}(,\d{3})+$/.test(raw)) {
+      result = parsePlain(raw.replace(/,/g, ''));
+    } else {
+      result = parsePlain(raw.replace(',', '.'));
+    }
+  } else if (hasDot) {
+    if (/^\d{1,3}(\.\d{3})+$/.test(raw)) {
+      // Kiểu vi-VN: dấu chấm là phân cách nghìn (3.100.000 -> 3100000)
+      result = parsePlain(raw.replace(/\./g, ''));
+    } else {
+      result = parsePlain(raw);
+    }
+  } else {
+    result = parsePlain(raw);
+  }
+
+  if (result == null) return null;
+  const final = (parenNegative ? -result : result) * sign;
+  return Number.isFinite(final) ? final : null;
 }
 
 // Hàm toInt: xử lý toInt
@@ -212,11 +272,41 @@ const CANONICAL_JOB_TYPE_BY_KEY = new Map(
   CANONICAL_JOB_TYPES.map((type) => [normalizeTypeKey(type), type])
 );
 
+// Khoảng cách sửa ký tự (Levenshtein) để nhận diện lỗi gõ nhẹ ở tên loại
+function editDistance(a: string, b: string): number {
+  const n = b.length;
+  const dp: number[] = [];
+  for (let j = 0; j <= n; j++) dp[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
 // Hàm normalizeImportType: nhập hoa/thường đều được, trả về tên loại chuẩn nếu khớp
 function normalizeImportType(value: unknown): string {
   const raw = String(value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
   if (!raw) return '';
-  return CANONICAL_JOB_TYPE_BY_KEY.get(normalizeTypeKey(raw)) ?? raw;
+  const key = normalizeTypeKey(raw);
+  const exact = CANONICAL_JOB_TYPE_BY_KEY.get(key);
+  if (exact) return exact;
+  // Chấp nhận gõ nhầm 1 ký tự cho tên loại đủ dài (VD: "tucking fee" -> "Trucking Fee")
+  if (key.length >= 5) {
+    let best: { type: string; dist: number } | null = null;
+    for (const type of CANONICAL_JOB_TYPES) {
+      const dist = editDistance(key, normalizeTypeKey(type));
+      if (dist <= 1 && (!best || dist < best.dist)) best = { type, dist };
+    }
+    if (best) return best.type;
+  }
+  return raw;
 }
 
 // Phân tích file Excel import thành các dòng
