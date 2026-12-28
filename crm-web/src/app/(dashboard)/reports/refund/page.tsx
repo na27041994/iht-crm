@@ -171,11 +171,23 @@ export default function RefundReportPage() {
     }
   }
 
+  // Tiêu đề báo cáo kèm khoảng ngày đang lọc (theo dữ liệu đã áp dụng)
+  function reportTitle(): string {
+    const fmtRangeDate = (iso: string) =>
+      new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+    const from = data?.from ? fmtRangeDate(data.from) : '';
+    const to = data?.to ? fmtRangeDate(data.to) : '';
+    if (from && to) return `Báo cáo refund từ ngày ${from} đến ngày ${to}`;
+    if (from) return `Báo cáo refund từ ngày ${from}`;
+    if (to) return `Báo cáo refund đến ngày ${to}`;
+    return 'Báo cáo refund';
+  }
+
   return (
     <div>
       <div className="mb-4">
         <Typography.Title level={3} style={{ margin: 0 }}>
-          Báo cáo hoàn phí (Refund)
+          {reportTitle()}
         </Typography.Title>
         <Typography.Text type="secondary">
           Tổng hợp hoàn phí theo khách hàng và loại — lọc theo ngày tạo phiếu và loại refund
@@ -256,15 +268,14 @@ export default function RefundReportPage() {
         dataSource={allRows}
         pagination={{ current: allPage, pageSize: 50, total: allTotal, onChange: (p) => loadAll(p, { from: range?.[0].format('YYYY-MM-DD'), to: range?.[1].format('YYYY-MM-DD'), type: typeFilter, customerId, carrierId, agentId }) }}
         columns={[
+          { title: 'Loại', dataIndex: 'type', width: 160, render: (v: string) => <Tag color="orange">{v}</Tag> },
           { title: 'Phiếu', dataIndex: 'sheetNumber', width: 140 },
           { title: 'Nguồn', dataIndex: 'source', width: 120, render: (v: string) => <Tag>{SOURCE_LABEL[v] ?? v}</Tag> },
-          { title: 'Loại', dataIndex: 'type', width: 160, render: (v: string) => <Tag color="orange">{v}</Tag> },
           { title: 'Mã KH', dataIndex: 'customerCode', width: 120, render: (v: string | null) => v || '-' },
           { title: 'Khách hàng', dataIndex: 'customerName', ellipsis: true },
           { title: 'Hãng tàu', dataIndex: 'carrierName', width: 160, render: (v: string | null) => v ?? '-' },
           { title: 'Đại lý', dataIndex: 'agentName', width: 160, render: (v: string | null) => v ?? '-' },
           { title: 'Mô tả', dataIndex: 'description', ellipsis: true, render: (v: string | null) => v ?? '-' },
-          { title: 'Ngày', dataIndex: 'date', width: 110, render: (v: string) => fmtDate(v) },
           { title: 'Số tiền', dataIndex: 'amount', align: 'right' as const, width: 130, render: (v: number) => fmtMoney(v) },
         ]}
         summary={(rows) => {
@@ -272,8 +283,8 @@ export default function RefundReportPage() {
           const total = rows.reduce((s, r) => s + r.amount, 0);
           return (
             <Table.Summary.Row className="font-bold">
-              <Table.Summary.Cell index={0} colSpan={9}>Tổng cộng</Table.Summary.Cell>
-              <Table.Summary.Cell index={9} align="right">{fmtMoney(total)}</Table.Summary.Cell>
+              <Table.Summary.Cell index={0} colSpan={8}>Tổng cộng</Table.Summary.Cell>
+              <Table.Summary.Cell index={8} align="right">{fmtMoney(total)}</Table.Summary.Cell>
             </Table.Summary.Row>
           );
         }}
