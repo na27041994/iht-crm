@@ -13,6 +13,7 @@ export interface BankAccountDto {
   accountName: string;
   bankType: BankType;
   currency: BankCurrency;
+  swiftCode: string | null;
   isDefault: boolean;
   sortOrder: number;
   createdById: number | null;
@@ -31,6 +32,7 @@ function toDto(bank: {
   accountNo: string;
   accountName: string;
   bankType: string;
+  swiftCode: string | null;
   isDefault: boolean;
   sortOrder: number;
   createdById: number | null;
@@ -44,6 +46,7 @@ function toDto(bank: {
     accountName: bank.accountName,
     bankType: bank.bankType === 'FOREIGN' ? 'FOREIGN' : 'VN',
     currency: currencyForBankType(bank.bankType),
+    swiftCode: bank.swiftCode ?? null,
     isDefault: bank.isDefault,
     sortOrder: bank.sortOrder,
     createdById: bank.createdById,
@@ -61,6 +64,7 @@ export async function listBankAccounts(search?: string): Promise<BankAccountDto[
       { bankName: { contains: kw, mode: 'insensitive' } },
       { accountNo: { contains: kw, mode: 'insensitive' } },
       { accountName: { contains: kw, mode: 'insensitive' } },
+      { swiftCode: { contains: kw, mode: 'insensitive' } },
     ];
   }
   const rows = await prisma.bankAccount.findMany({
@@ -74,6 +78,13 @@ export async function getBankAccount(id: number): Promise<BankAccountDto> {
   const bank = await prisma.bankAccount.findFirst({ where: { id, isDelete: 1 } });
   if (!bank) throw new AppError('Không tìm thấy ngân hàng', 404);
   return toDto(bank);
+}
+
+// Chuẩn hóa Swift code: chỉ giữ với ngân hàng nước ngoài, trim + uppercase
+function normalizeSwiftCode(input: { bankType: string; swiftCode?: string | null }): string | null {
+  if (input.bankType !== 'FOREIGN') return null;
+  const code = (input.swiftCode ?? '').trim().toUpperCase();
+  return code || null;
 }
 
 async function assertNoDuplicate(input: { bankName: string; accountNo: string }, excludeId?: number) {
@@ -104,6 +115,7 @@ export async function createBankAccount(input: BankAccountInput, userId?: number
         accountNo: input.accountNo,
         accountName: input.accountName,
         bankType: input.bankType,
+        swiftCode: normalizeSwiftCode(input),
         isDefault: makeDefault,
         sortOrder: input.sortOrder ?? 0,
         createdById: userId ?? null,
@@ -129,6 +141,7 @@ export async function updateBankAccount(id: number, input: BankAccountInput): Pr
         accountNo: input.accountNo,
         accountName: input.accountName,
         bankType: input.bankType,
+        swiftCode: normalizeSwiftCode(input),
         isDefault: makeDefault || exists.isDefault,
         ...(input.sortOrder != null ? { sortOrder: input.sortOrder } : {}),
       },

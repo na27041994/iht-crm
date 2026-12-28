@@ -605,6 +605,7 @@ model BankAccount {
   accountNo   String
   accountName String
   bankType    String   @default("VN") // VN | FOREIGN
+  swiftCode   String?  // Mã SWIFT/BIC (bắt buộc với ngân hàng nước ngoài)
   isDefault   Boolean  @default(false)
   sortOrder   Int      @default(0)
   isDelete    Int      @default(1)

@@ -20,6 +20,7 @@ interface BankAccount {
   accountName: string;
   bankType: 'VN' | 'FOREIGN';
   currency: 'VND' | 'USD';
+  swiftCode: string | null;
   isDefault: boolean;
 }
 
@@ -209,6 +210,10 @@ export default function DebitReportPage() {
       message.warning('Vui lòng nhập tỷ giá để quy đổi sang USD');
       return;
     }
+    if (isUsd && !selectedBank?.swiftCode) {
+      message.warning('Ngân hàng USD chưa cấu hình Swift code. Vui lòng cập nhật trong Dữ liệu cơ bản → Ngân hàng.');
+      return;
+    }
     const rateParam = isUsd ? `&exchangeRate=${exchangeRate}` : '';
     window.open(
       `/print/debit-notes?ids=${selectedSheetIds.join(',')}&bankId=${selectedBankId}${rateParam}`,
@@ -231,6 +236,10 @@ export default function DebitReportPage() {
     const isUsd = selectedBank?.currency === 'USD';
     if (isUsd && (!exchangeRate || exchangeRate <= 0)) {
       message.warning('Vui lòng nhập tỷ giá để quy đổi sang USD');
+      return;
+    }
+    if (isUsd && !selectedBank?.swiftCode) {
+      message.warning('Ngân hàng USD chưa cấu hình Swift code. Vui lòng cập nhật trong Dữ liệu cơ bản → Ngân hàng.');
       return;
     }
     setExporting(true);
@@ -504,6 +513,16 @@ export default function DebitReportPage() {
             <div>Banker name: {selectedBank.bankName}</div>
             <div>Account no: {selectedBank.accountNo}</div>
             <div>Account name: {selectedBank.accountName}</div>
+            {selectedBank.currency === 'USD' && (
+              <div>
+                Swift code:{' '}
+                {selectedBank.swiftCode ? (
+                  <b>{selectedBank.swiftCode}</b>
+                ) : (
+                  <Typography.Text type="danger">Chưa cấu hình</Typography.Text>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Modal>

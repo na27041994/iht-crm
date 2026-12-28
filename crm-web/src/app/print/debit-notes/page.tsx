@@ -39,6 +39,7 @@ interface BankAccount {
   accountName: string;
   bankType: 'VN' | 'FOREIGN';
   currency: 'VND' | 'USD';
+  swiftCode: string | null;
   isDefault: boolean;
 }
 
@@ -241,6 +242,7 @@ function DebitDocFooter({ pretax, vat, total, chiHo, serviceFee, bank }: { preta
         <div>Banker name: {bank.bankName}</div>
         <div>Account no: {bank.accountNo}</div>
         <div>Account name: {bank.accountName}</div>
+        {bank.currency === 'USD' && bank.swiftCode && <div>Swift code: {bank.swiftCode}</div>}
       </div>
 
       <div className="old-sigs">
@@ -414,6 +416,9 @@ function PrintContent() {
       .then((b) => {
         if (b.currency === 'USD' && !(rate > 0)) {
           throw new Error('Vui lòng nhập tỷ giá để quy đổi sang USD');
+        }
+        if (b.currency === 'USD' && !b.swiftCode) {
+          throw new Error('Ngân hàng USD chưa cấu hình Swift code. Vui lòng cập nhật trong Dữ liệu cơ bản → Ngân hàng.');
         }
         setBank(b);
       })

@@ -584,6 +584,8 @@ export interface DebitBankInfo {
   accountNo: string;
   accountName: string;
   currency: string;
+  // Mã SWIFT/BIC (chỉ in khi ngân hàng USD)
+  swiftCode?: string | null;
   // Tỷ giá VND/USD dùng quy đổi số tiền khi ngân hàng là USD
   exchangeRate?: number | null;
 }
@@ -610,6 +612,9 @@ function writeDebitBankSign(ws: ExcelJS.Worksheet, bank?: DebitBankInfo | null) 
       `Account no: ${bank.accountNo}`,
       `Account name: ${bank.accountName}`,
     );
+    if (bank.currency === 'USD' && bank.swiftCode) {
+      bankLines.push(`Swift code: ${bank.swiftCode}`);
+    }
   } else {
     // Giữ nguyên mẫu cũ cho các luồng xuất debit khác (chưa chọn ngân hàng)
     bankLines.push(

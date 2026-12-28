@@ -14,6 +14,7 @@ interface BankAccount {
   accountName: string;
   bankType: 'VN' | 'FOREIGN';
   currency: 'VND' | 'USD';
+  swiftCode: string | null;
   isDefault: boolean;
 }
 
@@ -104,7 +105,7 @@ export default function BankAccountsPage() {
       ) : (
         <>
           <Input.Search
-            placeholder="Tìm theo tên ngân hàng, số tài khoản, chủ tài khoản..."
+            placeholder="Tìm theo tên ngân hàng, số tài khoản, chủ tài khoản, Swift code..."
             allowClear
             enterButton={<SearchOutlined />}
             style={{ width: '100%', maxWidth: 420, marginBottom: 16 }}
@@ -119,7 +120,7 @@ export default function BankAccountsPage() {
             loading={loading}
             dataSource={items}
             pagination={false}
-            scroll={{ x: 1000 }}
+            scroll={{ x: 1150 }}
             columns={[
               {
                 title: 'Banker name',
@@ -133,6 +134,12 @@ export default function BankAccountsPage() {
               },
               { title: 'Account no', dataIndex: 'accountNo' },
               { title: 'Account name', dataIndex: 'accountName' },
+              {
+                title: 'Swift code',
+                dataIndex: 'swiftCode',
+                width: 140,
+                render: (v: string | null) => v || '-',
+              },
               {
                 title: 'Loại',
                 dataIndex: 'bankType',

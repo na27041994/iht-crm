@@ -11,6 +11,7 @@ export interface BankAccountFormValues {
   accountNo: string;
   accountName: string;
   bankType: BankType;
+  swiftCode?: string;
 }
 
 interface BankAccountFormModalProps {
@@ -45,6 +46,7 @@ export default function BankAccountFormModal({ open, editingId, onClose, onSaved
             accountNo: c.accountNo,
             accountName: c.accountName,
             bankType: c.bankType === 'FOREIGN' ? 'FOREIGN' : 'VN',
+            swiftCode: c.swiftCode ?? '',
           });
         })
         .catch((err) => message.error(err instanceof Error ? err.message : 'Không tải được ngân hàng'))
@@ -60,6 +62,7 @@ export default function BankAccountFormModal({ open, editingId, onClose, onSaved
         accountNo: values.accountNo.trim(),
         accountName: values.accountName.trim(),
         bankType: values.bankType,
+        swiftCode: values.bankType === 'FOREIGN' ? (values.swiftCode ?? '').trim().toUpperCase() : null,
       };
       if (editingId) {
         await apiFetch(`/bank-accounts/${editingId}`, { method: 'PUT', body: JSON.stringify(body) });
@@ -127,6 +130,20 @@ export default function BankAccountFormModal({ open, editingId, onClose, onSaved
         <Form.Item label="Tiền tệ (tự động theo loại ngân hàng)">
           <Input value={currencyForBankType(bankType ?? 'VN')} readOnly disabled />
         </Form.Item>
+        {bankType === 'FOREIGN' && (
+          <Form.Item
+            label="Swift code"
+            name="swiftCode"
+            normalize={(v) => (typeof v === 'string' ? v.toUpperCase() : v)}
+            rules={[
+              { required: true, whitespace: true, message: 'Vui lòng nhập Swift code cho ngân hàng nước ngoài' },
+              { pattern: /^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$/, message: 'Swift code phải gồm 8 hoặc 11 ký tự chữ/số' },
+            ]}
+            extra="Mã SWIFT/BIC dùng cho thanh toán quốc tế (USD). VD: ASCBVNVX"
+          >
+            <Input placeholder="VD: ASCBVNVX" maxLength={11} />
+          </Form.Item>
+        )}
       </Form>
     </Modal>
   );

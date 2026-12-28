@@ -456,12 +456,16 @@ reportRouter.get('/debit/template-export', validateQuery(z.object({
   if (bank.currency === 'USD' && !exchangeRate) {
     throw new AppError('Vui lòng nhập tỷ giá để quy đổi sang USD', 400);
   }
+  if (bank.currency === 'USD' && !bank.swiftCode) {
+    throw new AppError('Ngân hàng USD chưa cấu hình Swift code. Vui lòng cập nhật trong Dữ liệu cơ bản → Ngân hàng.', 400);
+  }
   const me = await prisma.user.findUnique({ where: { id: (req as unknown as { user?: { sub?: number } }).user!.sub! }, select: { fullName: true } });
   const buf = await buildDebitMultiTemplateWorkbook(sheets, me?.fullName ?? '', {
     bankName: bank.bankName,
     accountNo: bank.accountNo,
     accountName: bank.accountName,
     currency: bank.currency,
+    swiftCode: bank.swiftCode,
     exchangeRate: exchangeRate ?? null,
   });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
