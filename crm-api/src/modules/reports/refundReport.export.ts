@@ -38,6 +38,7 @@ const SUMMARY_COLUMNS: Partial<ExcelJS.Column>[] = [
 
 const DETAIL_COLUMNS: Partial<ExcelJS.Column>[] = [
   { header: 'Mã phiếu', key: 'sheetNumber', width: 16 },
+  { header: 'Số bill', key: 'billNumber', width: 18 },
   { header: 'Nguồn', key: 'source', width: 14 },
   { header: 'Loại', key: 'type', width: 18 },
   { header: 'Mô tả', key: 'description', width: 28 },
@@ -93,6 +94,7 @@ export async function buildRefundReportWorkbook(
   for await (const it of iterateRefundItems(from, to, type, search, customerId, carrierId, agentId, undefined, branch)) {
     wsDetail.addRow({
       sheetNumber: it.sheetNumber,
+      billNumber: it.billNumber ?? '',
       source: it.source === 'booking' ? 'Job Book tàu' : 'Job Order',
       type: it.type,
       description: it.description ?? '',

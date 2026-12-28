@@ -6,6 +6,7 @@ const REFUND_TYPES = ['Refund khách hàng', 'Refund hãng tàu', 'Refund đại
 export type RefundItem = {
   sheetId: number;
   sheetNumber: string;
+  billNumber: string | null;
   source: 'booking' | 'order';
   rowId: number;
   type: string;
@@ -34,7 +35,7 @@ const REFUND_ROWS = Prisma.sql`
   SELECT jb."sheetId", 'booking' AS source, jb.id AS "rowId", jb.type, jb.description,
     COALESCE(jb.total, jb."afterTaxAmount", jb."pretaxAmount", 0)::float8 AS amount,
     s."createdAt"::date AS d,
-    s."sheetNumber", s."customerId", s."carrierId", s."agentId", s.branch,
+    s."sheetNumber", s."billNumber", s."customerId", s."carrierId", s."agentId", s.branch,
     cu."companyName", cu."customerName", cu."code" AS "customerCode",
     ca."carrierName", ca."companyName" AS "carrierCompanyName",
     ag."agentName", ag."companyName" AS "agentCompanyName"
@@ -48,7 +49,7 @@ const REFUND_ROWS = Prisma.sql`
   SELECT jo."sheetId", 'order', jo.id, jo.type, jo.description,
     COALESCE(jo."portAmt", 0)::float8,
     s."createdAt"::date,
-    s."sheetNumber", s."customerId", s."carrierId", s."agentId", s.branch,
+    s."sheetNumber", s."billNumber", s."customerId", s."carrierId", s."agentId", s.branch,
     cu."companyName", cu."customerName", cu."code" AS "customerCode",
     ca."carrierName", ca."companyName" AS "carrierCompanyName",
     ag."agentName", ag."companyName" AS "agentCompanyName"
@@ -83,6 +84,7 @@ interface RawRefundRow {
   amount: number;
   d: Date | string;
   sheetNumber: string;
+  billNumber: string | null;
   customerId: number | null;
   companyName: string | null;
   customerName: string | null;
@@ -100,6 +102,7 @@ function mapRefundRow(r: RawRefundRow): RefundItem {
   return {
     sheetId: Number(r.sheetId),
     sheetNumber: r.sheetNumber,
+    billNumber: r.billNumber ?? null,
     source: r.source,
     rowId: Number(r.rowId),
     type: r.type,
