@@ -518,7 +518,13 @@ function writeDebitHeader(ws: ExcelJS.Worksheet, s: any, exporterName = '') {
 }
 
 // Khối 1 job: info + items + JOB AMT (+ vàng/chi hộ khi có tạm ứng), trả về tổng
-function writeDebitJobBlock(ws: ExcelJS.Worksheet, s: any): { vat: number; total: number; tamUng: number; chiHo: number; serviceFee: number } {
+// factor: hệ số quy đổi hiển thị (1 = VND, 1/tỷ giá = USD)
+function writeDebitJobBlock(
+  ws: ExcelJS.Worksheet,
+  s: any,
+  factor = 1,
+): { vat: number; total: number; tamUng: number; chiHo: number; serviceFee: number } {
+  const conv = (n: number) => Math.round(n * factor * 100) / 100;
   const jobInfo: Array<[string, string, string, string]> = [
     ['From:', s.fromLocation ?? '', 'To:', s.toLocation ?? ''],
     ['Customs No:', s.customNo ?? '', 'Custom Date:', fmtDMY(s.declarationDate)],
@@ -541,9 +547,10 @@ function writeDebitJobBlock(ws: ExcelJS.Worksheet, s: any): { vat: number; total
   // Căn lề dòng item: STT giữa, text trái, Unit/Qty giữa, tiền phải
   const itemAligns: Array<'left' | 'center' | 'right' | undefined> = ['center', 'left', 'left', 'center', 'center', 'right', 'right', 'right', 'right'];
   debits.forEach((dd, idx) => {
-    const vat = debitVatAmount(dd);
-    const price = debitUnitPrice(dd);
-    const amt = Number(dd.total ?? 0) / MONEY_SCALE;
+    const vat = conv(debitVatAmount(dd));
+    const rawPrice = debitUnitPrice(dd);
+    const price = rawPrice == null ? null : conv(rawPrice);
+    const amt = conv(Number(dd.total ?? 0) / MONEY_SCALE);
     const invNo = dd.invoiceNumber ?? '';
     const ir = xrow(
       ws,
@@ -552,15 +559,23 @@ function writeDebitJobBlock(ws: ExcelJS.Worksheet, s: any): { vat: number; total
     );
     void ir;
   });
-  const pretaxTotal = Math.round((t.total - t.vat) * 100) / 100;
-  const r = xrow(ws, ['', '', '', '', '', '', 'JOB AMT', t.vat ? t.vat : '00', t.total], { bold: true, right: true, money: true, border: true });
+  const totalOut = conv(t.total);
+  const vatOut = conv(t.vat);
+  const pretaxTotal = Math.round((totalOut - vatOut) * 100) / 100;
+  const r = xrow(ws, ['', '', '', '', '', '', 'JOB AMT', vatOut ? vatOut : '00', totalOut], { bold: true, right: true, money: true, border: true });
   xmerge(ws, r, 1, 6);
   if (t.tamUng > 0) {
-    const r2 = xrow(ws, ['', '', '', '', '', 'TỔNG CỘNG 合計', pretaxTotal, t.vat ? t.vat : '-', t.total], { bold: true, right: true, money: true, borderCols: [6, 9] });
+    const r2 = xrow(ws, ['', '', '', '', '', 'TỔNG CỘNG 合計', pretaxTotal, vatOut ? vatOut : '-', totalOut], { bold: true, right: true, money: true, borderCols: [6, 9] });
     xmerge(ws, r2, 1, 5);
   }
   ws.addRow(['', '', '', '', '', '', '', '', '']);
-  return { vat: t.vat, total: t.total, tamUng: t.tamUng, chiHo: t.chiHo, serviceFee: t.serviceFee };
+  return {
+    vat: vatOut,
+    total: totalOut,
+    tamUng: conv(t.tamUng),
+    chiHo: conv(t.chiHo),
+    serviceFee: conv(t.serviceFee),
+  };
 }
 
 // Thông tin ngân hàng ghi cuối phiếu Debit Note (khi xuất Excel bản dọc)
@@ -569,6 +584,17 @@ export interface DebitBankInfo {
   accountNo: string;
   accountName: string;
   currency: string;
+  // Tỷ giá VND/USD dùng quy đổi số tiền khi ngân hàng là USD
+  exchangeRate?: number | null;
+}
+
+// Hệ số quy đổi số tiền hiển thị: ngân hàng nước ngoài (USD) chia theo tỷ giá
+function debitMoneyFactor(bank?: DebitBankInfo | null): number {
+  if (bank?.currency === 'USD') {
+    const rate = Number(bank.exchangeRate ?? 0);
+    if (rate > 0) return 1 / rate;
+  }
+  return 1;
 }
 
 // Bank + chữ ký cuối
@@ -583,7 +609,6 @@ function writeDebitBankSign(ws: ExcelJS.Worksheet, bank?: DebitBankInfo | null) 
       `Banker name: ${bank.bankName}`,
       `Account no: ${bank.accountNo}`,
       `Account name: ${bank.accountName}`,
-      `Currency: ${bank.currency}`,
     );
   } else {
     // Giữ nguyên mẫu cũ cho các luồng xuất debit khác (chưa chọn ngân hàng)
@@ -612,7 +637,8 @@ export async function buildDebitTemplateWorkbook(s: any, exporterName = '', bank
   ];
 
   writeDebitHeader(ws, s, exporterName);
-  const t = writeDebitJobBlock(ws, s);
+  const factor = debitMoneyFactor(bank);
+  const t = writeDebitJobBlock(ws, s, factor);
   // Mẫu chuẩn: xuất đơn cũng có dòng TOTAL AMT cuối
   const tr = xrow(ws, ['', '', '', '', '', '', 'TOTAL AMT', t.vat ? t.vat : '00', t.total], { bold: true, right: true, money: true, border: true });
   xmerge(ws, tr, 1, 6);
@@ -645,11 +671,12 @@ export async function buildDebitMultiTemplateWorkbook(
     return Buffer.from(buffer as ArrayBuffer);
   }
   writeDebitHeader(ws, sheets[0], exporterName);
+  const factor = debitMoneyFactor(bank);
   let gVat = 0;
   let gTotal = 0;
   let gChiHo = 0;
   for (const s of sheets) {
-    const t = writeDebitJobBlock(ws, s);
+    const t = writeDebitJobBlock(ws, s, factor);
     gVat = Math.round((gVat + t.vat) * 100) / 100;
     gTotal = Math.round((gTotal + t.total) * 100) / 100;
     gChiHo = Math.round((gChiHo + t.chiHo) * 100) / 100;

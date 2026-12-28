@@ -429,8 +429,12 @@ reportRouter.get('/debit/batch', validateQuery(z.object({ ids: z.string().min(1)
 }));
 
 // Xuất Excel nhiều phiếu debit theo đúng form bản in (1 header + từng job + TOTAL cuối)
-reportRouter.get('/debit/template-export', validateQuery(z.object({ ids: z.string().min(1), bankId: z.coerce.number().int().positive().optional() })), requirePermission('report_debit', 'view'), asyncHandler(async (req: AuthedRequest, res) => {
-  const { ids, bankId } = req.query as unknown as { ids: string; bankId?: number };
+reportRouter.get('/debit/template-export', validateQuery(z.object({
+  ids: z.string().min(1),
+  bankId: z.coerce.number().int().positive().optional(),
+  exchangeRate: z.coerce.number().positive().optional(),
+})), requirePermission('report_debit', 'view'), asyncHandler(async (req: AuthedRequest, res) => {
+  const { ids, bankId, exchangeRate } = req.query as unknown as { ids: string; bankId?: number; exchangeRate?: number };
   const idList = ids.split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0).slice(0, 1000);
   const branch = req.user?.branch;
   const { prisma } = await import('../../lib/prisma.js');
@@ -449,12 +453,16 @@ reportRouter.get('/debit/template-export', validateQuery(z.object({ ids: z.strin
   const { buildDebitMultiTemplateWorkbook } = await import('../tracking-sheets/trackingSheet.export.js');
   const { resolveBankForExport } = await import('../bank-accounts/bankAccount.service.js');
   const bank = await resolveBankForExport(bankId);
+  if (bank.currency === 'USD' && !exchangeRate) {
+    throw new AppError('Vui lòng nhập tỷ giá để quy đổi sang USD', 400);
+  }
   const me = await prisma.user.findUnique({ where: { id: (req as unknown as { user?: { sub?: number } }).user!.sub! }, select: { fullName: true } });
   const buf = await buildDebitMultiTemplateWorkbook(sheets, me?.fullName ?? '', {
     bankName: bank.bankName,
     accountNo: bank.accountNo,
     accountName: bank.accountName,
     currency: bank.currency,
+    exchangeRate: exchangeRate ?? null,
   });
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="debit-doc_${idList.length}_phieu.xlsx"`);

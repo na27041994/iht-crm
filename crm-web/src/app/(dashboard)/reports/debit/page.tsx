@@ -7,6 +7,7 @@ import { DownloadOutlined, PrinterOutlined, SearchOutlined, UploadOutlined } fro
 import dayjs, { Dayjs } from 'dayjs';
 import { apiDownload, apiFetch, apiUploadDownload, saveBlob } from '@/lib/api';
 import { SlashRangePicker } from '@/components/SlashDatePicker';
+import DecimalInput from '@/components/DecimalInput';
 
 // Định dạng số tiền/số lượng theo chuẩn vi-VN
 const fmtMoney = (v: string | number | null | undefined) =>
@@ -44,6 +45,7 @@ export default function DebitReportPage() {
   const [banks, setBanks] = useState<BankAccount[]>([]);
   const [banksLoading, setBanksLoading] = useState(false);
   const [selectedBankId, setSelectedBankId] = useState<number | undefined>(undefined);
+  const [exchangeRate, setExchangeRate] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     apiFetch<{ items: { id: number; companyName: string; customerName: string }[] }>('/customers?pageSize=100')
@@ -181,6 +183,7 @@ export default function DebitReportPage() {
       return;
     }
     setTemplateModalOpen(true);
+    setExchangeRate(undefined);
     setBanksLoading(true);
     try {
       const res = await apiFetch<{ items: BankAccount[] }>('/bank-accounts');
@@ -208,10 +211,16 @@ export default function DebitReportPage() {
       message.warning('Vui lòng chọn ngân hàng');
       return;
     }
+    const isUsd = selectedBank?.currency === 'USD';
+    if (isUsd && (!exchangeRate || exchangeRate <= 0)) {
+      message.warning('Vui lòng nhập tỷ giá để quy đổi sang USD');
+      return;
+    }
     setExporting(true);
     try {
+      const rateParam = isUsd ? `&exchangeRate=${exchangeRate}` : '';
       const blob = await apiDownload(
-        `/reports/debit/template-export?ids=${selectedSheetIds.join(',')}&bankId=${selectedBankId}`,
+        `/reports/debit/template-export?ids=${selectedSheetIds.join(',')}&bankId=${selectedBankId}${rateParam}`,
       );
       saveBlob(blob, `debit-doc_${selectedSheetIds.length}_phieu.xlsx`);
       message.success(`Đã xuất dọc ${selectedSheetIds.length} phiếu`);
@@ -447,6 +456,24 @@ export default function DebitReportPage() {
             />
           </Form.Item>
         </Form>
+        {selectedBank && selectedBank.currency === 'USD' && (
+          <Form layout="vertical" style={{ marginTop: 0 }}>
+            <Form.Item
+              label="Tỷ giá (VND/USD)"
+              required
+              extra="Số tiền trong bảng Excel sẽ được quy đổi từ VND sang USD theo tỷ giá này."
+            >
+              <DecimalInput
+                locale="vi"
+                maxDecimals={4}
+                value={exchangeRate}
+                onChange={(v) => setExchangeRate(v)}
+                placeholder="VD: 25.400"
+                style={{ width: '100%' }}
+              />
+            </Form.Item>
+          </Form>
+        )}
         {selectedBank && (
           <div
             style={{
@@ -460,9 +487,6 @@ export default function DebitReportPage() {
             <div>Banker name: {selectedBank.bankName}</div>
             <div>Account no: {selectedBank.accountNo}</div>
             <div>Account name: {selectedBank.accountName}</div>
-            <div>
-              Currency: <b>{selectedBank.currency}</b>
-            </div>
           </div>
         )}
       </Modal>
