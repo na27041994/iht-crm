@@ -32,6 +32,16 @@ interface DebitNoteItem {
   total: string | null;
 }
 
+interface BankAccount {
+  id: number;
+  bankName: string;
+  accountNo: string;
+  accountName: string;
+  bankType: 'VN' | 'FOREIGN';
+  currency: 'VND' | 'USD';
+  isDefault: boolean;
+}
+
 interface SheetWithDebits {
   id: number;
   sheetNumber: string;
@@ -77,6 +87,13 @@ function fmtVi(v: string | number | null | undefined, scale = 100) {
   const n = Number(v) / scale;
   if (Number.isNaN(n)) return '-';
   return n.toLocaleString('vi-VN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+// Quy đổi hiển thị (VND -> USD theo tỷ giá) và làm tròn 2 chữ số
+function convertDisplay(v: number, factor: number) {
+  return Math.round(v * factor * 100) / 100;
+}
+function fmtDisplay(v: number) {
+  return v.toLocaleString('vi-VN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 // Cân nặng chuẩn Việt: 19.928 (text nhiều dòng giữ nguyên)
 function fmtWt(v: string | number | null | undefined) {
@@ -194,7 +211,7 @@ function DebitDocHeader({ sheet, printerName }: { sheet: SheetWithDebits; printe
 }
 
 // Footer chung 1 lần cuối: TOTAL AMT tổng + bank + chữ ký
-function DebitDocFooter({ pretax, vat, total, chiHo, serviceFee }: { pretax: number; vat: number; total: number; chiHo: number; serviceFee: number }) {
+function DebitDocFooter({ pretax, vat, total, chiHo, serviceFee, bank }: { pretax: number; vat: number; total: number; chiHo: number; serviceFee: number; bank: BankAccount }) {
   const f = (n: number) => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
   return (
     <>
@@ -221,9 +238,9 @@ function DebitDocFooter({ pretax, vat, total, chiHo, serviceFee }: { pretax: num
         <div>We are looking forwards to reveiving your payment in the soonest time.</div>
         <div>If you have further infomation, please do not hesitate to contact with us.</div>
         <div>Also you can settle the payment to:</div>
-        <div>Banker name: NGÂN HÀNG Á CHÂU- PGD TẠ UYÊN</div>
-        <div>Account no: 162000589</div>
-        <div>Account name: CTY TNHH TM DV VẬN CHUYỂN I.H.T VIỆT NAM</div>
+        <div>Banker name: {bank.bankName}</div>
+        <div>Account no: {bank.accountNo}</div>
+        <div>Account name: {bank.accountName}</div>
       </div>
 
       <div className="old-sigs">
@@ -239,15 +256,15 @@ function DebitDocFooter({ pretax, vat, total, chiHo, serviceFee }: { pretax: num
 // sang trang chỉ lặp dòng items, không lặp header/footer)
 // Nhiều job: 1 header chung + RECEIVE đầu, mỗi job 1 khối info + bảng items + JOB AMT,
 // cuối cùng TOTAL AMT tổng + bank + chữ ký
-function JobDebitBlock({ sheet }: { sheet: SheetWithDebits }) {
+function JobDebitBlock({ sheet, factor }: { sheet: SheetWithDebits; factor: number }) {
   let totalVat = 0;
   let totalAmt = 0;
   sheet.debitNotes.forEach((d) => {
     totalVat += computeVat(d);
     totalAmt += Number(d.total ?? 0) / MONEY_SCALE;
   });
-  totalVat = Math.round(totalVat * 100) / 100;
-  totalAmt = Math.round(totalAmt * 100) / 100;
+  totalVat = convertDisplay(Math.round(totalVat * 100) / 100, factor);
+  totalAmt = convertDisplay(Math.round(totalAmt * 100) / 100, factor);
 
 // Khối 1 job: info + items + JOB AMT (STT đếm lại từ 1 mỗi job)
   return (
@@ -312,10 +329,12 @@ function JobDebitBlock({ sheet }: { sheet: SheetWithDebits }) {
             <td className="old-th">Total Amt</td>
           </tr>
           {sheet.debitNotes.map((d, idx) => {
-            const vat = computeVat(d);
-            let price = '-';
-            if (d.currency === 'USD' && d.priceUsd) price = (Number(d.priceUsd) / MONEY_SCALE * Number(d.exchangeRate ?? 0)).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
-            else if (d.priceVnd) price = fmtVi(d.priceVnd);
+            const vat = convertDisplay(computeVat(d), factor);
+            let rawPrice: number | null = null;
+            if (d.currency === 'USD' && d.priceUsd) rawPrice = Number(d.priceUsd) / MONEY_SCALE * Number(d.exchangeRate ?? 0);
+            else if (d.priceVnd) rawPrice = Number(d.priceVnd) / MONEY_SCALE;
+            const price = rawPrice == null ? '-' : fmtDisplay(convertDisplay(rawPrice, factor));
+            const total = convertDisplay(Number(d.total ?? 0) / MONEY_SCALE, factor);
             return (
               <tr key={d.id}>
                 <td className="old-td-center">{idx + 1}</td>
@@ -324,15 +343,15 @@ function JobDebitBlock({ sheet }: { sheet: SheetWithDebits }) {
                 <td className="old-td-center">{d.unit ?? ''}</td>
                 <td className="old-td-right">{d.quantity != null ? Number(d.quantity).toLocaleString('en-US') : '-'}</td>
                 <td className="old-td-right">{price}</td>
-                <td className="old-td-right">{vat ? vat.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) : '-'}</td>
-                <td className="old-td-right">{fmtVi(d.total)}</td>
+                <td className="old-td-right">{vat ? fmtDisplay(vat) : '-'}</td>
+                <td className="old-td-right">{fmtDisplay(total)}</td>
               </tr>
             );
           })}
           <tr className="old-total-row">
             <td colSpan={6} className="old-td-right old-bold">JOB AMT</td>
-            <td className="old-td-right old-bold">{totalVat ? totalVat.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) : '-'}</td>
-            <td className="old-td-right old-bold">{totalAmt.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}</td>
+            <td className="old-td-right old-bold">{totalVat ? fmtDisplay(totalVat) : '-'}</td>
+            <td className="old-td-right old-bold">{fmtDisplay(totalAmt)}</td>
           </tr>
         </tbody>
       </table>
@@ -348,6 +367,8 @@ function PrintContent() {
   const [error, setError] = useState('');
   const [printed, setPrinted] = useState(false);
   const [printerName, setPrinterName] = useState('');
+  const [bank, setBank] = useState<BankAccount | null>(null);
+  const [bankLoading, setBankLoading] = useState(true);
 
   useEffect(() => {
     getMeId()
@@ -377,15 +398,41 @@ function PrintContent() {
       });
   }, [params]);
 
+  // Lấy ngân hàng in theo bankId (hoặc ngân hàng mặc định) + validate tỷ giá USD
   useEffect(() => {
-    if (sheets && sheets.length > 0 && !printed) {
+    const bankId = params.get('bankId');
+    const rate = Number(params.get('exchangeRate') ?? 0);
+    setBankLoading(true);
+    const req: Promise<BankAccount> = bankId
+      ? apiFetch<BankAccount>(`/bank-accounts/${bankId}`)
+      : apiFetch<{ items: BankAccount[] }>('/bank-accounts').then((r) => {
+          const def = r.items.find((b) => b.isDefault) ?? r.items[0];
+          if (!def) throw new Error('Chưa cấu hình ngân hàng để in Debit Note');
+          return def;
+        });
+    req
+      .then((b) => {
+        if (b.currency === 'USD' && !(rate > 0)) {
+          throw new Error('Vui lòng nhập tỷ giá để quy đổi sang USD');
+        }
+        setBank(b);
+      })
+      .catch((err) => {
+        setBank(null);
+        setError(err instanceof Error ? err.message : 'Không tải được ngân hàng');
+      })
+      .finally(() => setBankLoading(false));
+  }, [params]);
+
+  useEffect(() => {
+    if (sheets && sheets.length > 0 && bank && !bankLoading && !error && !printed) {
       const t = setTimeout(() => {
         window.print();
         setPrinted(true);
       }, 400);
       return () => clearTimeout(t);
     }
-  }, [sheets, printed]);
+  }, [sheets, bank, bankLoading, error, printed]);
 
   // Hàm handleClose: xử lý handleClose
   function handleClose() {
@@ -395,7 +442,10 @@ function PrintContent() {
     }, 200);
   }
 
-  if (!sheets && !error) {
+  const exchangeRate = Number(params.get('exchangeRate') ?? 0);
+  const factor = bank?.currency === 'USD' && exchangeRate > 0 ? 1 / exchangeRate : 1;
+
+  if (!error && (!sheets || bankLoading)) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '80vh', fontSize: 16 }}>
         Đang tải phiếu để in, vui lòng chờ...
@@ -431,19 +481,19 @@ function PrintContent() {
               gTotal += Number(d.total ?? 0) / MONEY_SCALE;
             }),
           );
-          gVat = Math.round(gVat * 100) / 100;
-          gTotal = Math.round(gTotal * 100) / 100;
+          gVat = convertDisplay(Math.round(gVat * 100) / 100, factor);
+          gTotal = convertDisplay(Math.round(gTotal * 100) / 100, factor);
           // CHI HỘ = tổng phí không VAT (bỏ phí OF) của tất cả phiếu đang in
           let gChiHo = 0;
           validSheets.forEach((s) => (gChiHo += chiHoOfSheet(s)));
-          gChiHo = Math.round(gChiHo * 100) / 100;
+          gChiHo = convertDisplay(Math.round(gChiHo * 100) / 100, factor);
           const gServiceFee = Math.round((gTotal - gChiHo) * 100) / 100;
-          if (!validSheets.length) return null;
+          if (!validSheets.length || !bank) return null;
           return (
             <div className="print-sheet">
               <DebitDocHeader sheet={validSheets[0]} printerName={printerName} />
               {validSheets.map((s) => (
-                <JobDebitBlock key={s.id} sheet={s} />
+                <JobDebitBlock key={s.id} sheet={s} factor={factor} />
               ))}
               <DebitDocFooter
                 pretax={Math.round((gTotal - gVat) * 100) / 100}
@@ -451,6 +501,7 @@ function PrintContent() {
                 total={gTotal}
                 chiHo={gChiHo}
                 serviceFee={gServiceFee}
+                bank={bank}
               />
             </div>
           );

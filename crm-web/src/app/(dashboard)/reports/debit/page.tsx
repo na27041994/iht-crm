@@ -42,6 +42,7 @@ export default function DebitReportPage() {
   const [exportAllOpen, setExportAllOpen] = useState(false);
   const [exportAllForm] = Form.useForm();
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [bankModalMode, setBankModalMode] = useState<'excel' | 'print'>('excel');
   const [banks, setBanks] = useState<BankAccount[]>([]);
   const [banksLoading, setBanksLoading] = useState(false);
   const [selectedBankId, setSelectedBankId] = useState<number | undefined>(undefined);
@@ -131,13 +132,28 @@ export default function DebitReportPage() {
     loadSheets(1);
   }
 
-  // Hàm handlePrintSelected: xử lý handlePrintSelected
-  function handlePrintSelected() {
+  // Mở modal chọn ngân hàng (dùng chung cho In và Xuất dọc Excel)
+  async function openBankModal(mode: 'excel' | 'print') {
     if (!selectedSheetIds.length) {
       message.warning('Chưa chọn phiếu');
       return;
     }
-    window.open(`/print/debit-notes?ids=${selectedSheetIds.join(',')}`, '_blank', 'noopener');
+    setBankModalMode(mode);
+    setTemplateModalOpen(true);
+    setExchangeRate(undefined);
+    setBanksLoading(true);
+    try {
+      const res = await apiFetch<{ items: BankAccount[] }>('/bank-accounts');
+      setBanks(res.items);
+      const def = res.items.find((b) => b.isDefault) ?? res.items[0];
+      setSelectedBankId(def?.id);
+    } catch (err) {
+      setBanks([]);
+      setSelectedBankId(undefined);
+      message.error(err instanceof Error ? err.message : 'Không tải được danh sách ngân hàng');
+    } finally {
+      setBanksLoading(false);
+    }
   }
 
   // Hàm handleExportSelected: xử lý handleExportSelected
@@ -176,30 +192,31 @@ export default function DebitReportPage() {
     }
   }
 
-  // Mở modal chọn ngân hàng trước khi xuất Excel dọc debit note
-  async function openTemplateModal() {
+  const selectedBank = banks.find((b) => b.id === selectedBankId);
+
+  // In Debit Note theo ngân hàng đã chọn (kèm tỷ giá nếu ngân hàng USD)
+  function handlePrintSelected() {
     if (!selectedSheetIds.length) {
       message.warning('Chưa chọn phiếu');
       return;
     }
-    setTemplateModalOpen(true);
-    setExchangeRate(undefined);
-    setBanksLoading(true);
-    try {
-      const res = await apiFetch<{ items: BankAccount[] }>('/bank-accounts');
-      setBanks(res.items);
-      const def = res.items.find((b) => b.isDefault) ?? res.items[0];
-      setSelectedBankId(def?.id);
-    } catch (err) {
-      setBanks([]);
-      setSelectedBankId(undefined);
-      message.error(err instanceof Error ? err.message : 'Không tải được danh sách ngân hàng');
-    } finally {
-      setBanksLoading(false);
+    if (!selectedBankId) {
+      message.warning('Vui lòng chọn ngân hàng');
+      return;
     }
+    const isUsd = selectedBank?.currency === 'USD';
+    if (isUsd && (!exchangeRate || exchangeRate <= 0)) {
+      message.warning('Vui lòng nhập tỷ giá để quy đổi sang USD');
+      return;
+    }
+    const rateParam = isUsd ? `&exchangeRate=${exchangeRate}` : '';
+    window.open(
+      `/print/debit-notes?ids=${selectedSheetIds.join(',')}&bankId=${selectedBankId}${rateParam}`,
+      '_blank',
+      'noopener',
+    );
+    setTemplateModalOpen(false);
   }
-
-  const selectedBank = banks.find((b) => b.id === selectedBankId);
 
   // Xuất Excel các phiếu đã chọn theo đúng form bản in debit
   async function handleExportTemplate() {
@@ -335,13 +352,13 @@ export default function DebitReportPage() {
         </div>
         <div className="mb-3 flex flex-wrap gap-2 items-center">
           <Space>
-            <Button icon={<PrinterOutlined />} disabled={!selectedSheetIds.length} onClick={handlePrintSelected}>
+            <Button icon={<PrinterOutlined />} disabled={!selectedSheetIds.length} onClick={() => openBankModal('print')}>
               In {selectedSheetIds.length ? `(${selectedSheetIds.length})` : ''} đã chọn
             </Button>
             <Button icon={<DownloadOutlined />} loading={exporting} disabled={!selectedSheetIds.length} onClick={handleExportSelected}>
               Xuất Excel đã chọn {selectedSheetIds.length ? `(${selectedSheetIds.length})` : ''}
             </Button>
-            <Button icon={<DownloadOutlined />} loading={exporting} disabled={!selectedSheetIds.length} onClick={openTemplateModal}>
+            <Button icon={<DownloadOutlined />} loading={exporting} disabled={!selectedSheetIds.length} onClick={() => openBankModal('excel')}>
               Xuất dọc {selectedSheetIds.length ? `(${selectedSheetIds.length})` : ''}
             </Button>
             <Button icon={<DownloadOutlined />} loading={exporting} disabled={!selectedSheetIds.length} onClick={handleExportLandscape}>
@@ -418,7 +435,7 @@ export default function DebitReportPage() {
 
       <Modal
         open={templateModalOpen}
-        title="Xuất Excel Debit Note (bản dọc)"
+        title={bankModalMode === 'print' ? 'In Debit Note' : 'Xuất Excel Debit Note (bản dọc)'}
         onCancel={() => setTemplateModalOpen(false)}
         destroyOnHidden
         width={560}
@@ -427,19 +444,19 @@ export default function DebitReportPage() {
             Hủy
           </Button>,
           <Button
-            key="export"
+            key="confirm"
             type="primary"
-            icon={<DownloadOutlined />}
-            loading={exporting}
+            icon={bankModalMode === 'print' ? <PrinterOutlined /> : <DownloadOutlined />}
+            loading={bankModalMode === 'excel' ? exporting : false}
             disabled={banksLoading || !selectedBankId}
-            onClick={handleExportTemplate}
+            onClick={bankModalMode === 'print' ? handlePrintSelected : handleExportTemplate}
           >
-            Xuất Excel
+            {bankModalMode === 'print' ? 'In Debit Note' : 'Xuất Excel'}
           </Button>,
         ]}
       >
         <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
-          Đang xuất <b>{selectedSheetIds.length}</b> phiếu Debit Note đã chọn.
+          Đang {bankModalMode === 'print' ? 'in' : 'xuất'} <b>{selectedSheetIds.length}</b> phiếu Debit Note đã chọn.
         </Typography.Paragraph>
         <Form layout="vertical" style={{ marginTop: 12 }}>
           <Form.Item label="Ngân hàng" required>
@@ -461,7 +478,7 @@ export default function DebitReportPage() {
             <Form.Item
               label="Tỷ giá (VND/USD)"
               required
-              extra="Số tiền trong bảng Excel sẽ được quy đổi từ VND sang USD theo tỷ giá này."
+              extra="Số tiền trên phiếu sẽ được quy đổi từ VND sang USD theo tỷ giá này."
             >
               <DecimalInput
                 locale="vi"
