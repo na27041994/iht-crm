@@ -134,7 +134,7 @@ export async function buildRefundReportWorkbook(
   }
   if (rowCount > 0) {
     const sumRow = wsDetail.addRow({
-      sheetNumber: 'Tổng cộng',
+      type: 'Tổng cộng',
       amount: vndText(totalAmount / MONEY_SCALE),
     });
     sumRow.font = { bold: true };
