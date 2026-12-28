@@ -9,6 +9,8 @@ import {
   getDashboardStats,
   getRefundReport,
   getRefundItems,
+  iterateRefundItems,
+  type RefundItem,
   getSheetCreationReport,
   getSheetCreationItems,
   getLiftingReport,
@@ -132,6 +134,34 @@ reportRouter.get('/refund/export', validateQuery(refundReportQuery), requirePerm
   );
   res.setHeader('Content-Disposition', `attachment; filename="${parts.join('_')}.xlsx"`);
   res.send(buf);
+}));
+
+reportRouter.get('/refund/print', validateQuery(refundReportQuery), requirePermission('report_refund', 'view'), asyncHandler(async (req: AuthedRequest, res) => {
+  const { from, to, type, search, customerId, carrierId, agentId } = req.query as { from?: string; to?: string; type?: string; search?: string; customerId?: string; carrierId?: string; agentId?: string };
+  const fromDate = from ? new Date(from) : undefined;
+  const toDate = to ? new Date(to) : undefined;
+  const items: RefundItem[] = [];
+  let totalAmount = 0;
+  for await (const it of iterateRefundItems(
+    fromDate,
+    toDate,
+    type,
+    search,
+    customerId ? Number(customerId) : undefined,
+    carrierId ? Number(carrierId) : undefined,
+    agentId ? Number(agentId) : undefined,
+    undefined,
+    req.user?.branch,
+  )) {
+    items.push(it);
+    totalAmount += it.amount;
+  }
+  res.json({
+    from: fromDate?.toISOString() ?? null,
+    to: toDate?.toISOString() ?? null,
+    items,
+    totalAmount,
+  });
 }));
 
 reportRouter.get('/refund', validateQuery(refundReportQuery), requirePermission('report_refund', 'view'), asyncHandler(async (req: AuthedRequest, res) => {

@@ -3,7 +3,7 @@ const MONEY_SCALE = 100;
 
 import { useCallback, useEffect, useState } from 'react';
 import { App, Button, Card, Select, Space, Statistic, Table, Tag, Typography } from 'antd';
-import { DownloadOutlined } from '@ant-design/icons';
+import { DownloadOutlined, PrinterOutlined } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { apiDownload, apiFetch, saveBlob } from '@/lib/api';
 import { SlashRangePicker } from '@/components/SlashDatePicker';
@@ -171,6 +171,21 @@ export default function RefundReportPage() {
     }
   }
 
+  // Mở trang in báo cáo theo định dạng sheet Chi tiết như file Excel
+  function handlePrint() {
+    const params = new URLSearchParams();
+    if (range) {
+      params.set('from', range[0].format('YYYY-MM-DD'));
+      params.set('to', range[1].format('YYYY-MM-DD'));
+    }
+    if (typeFilter) params.set('type', typeFilter);
+    if (customerId) params.set('customerId', String(customerId));
+    if (carrierId) params.set('carrierId', String(carrierId));
+    if (agentId) params.set('agentId', String(agentId));
+    const qs = params.toString();
+    window.open(`/print/refund-report${qs ? `?${qs}` : ''}`, '_blank', 'noopener');
+  }
+
   // Tiêu đề báo cáo kèm khoảng ngày đang lọc (theo dữ liệu đã áp dụng)
   function reportTitle(): string {
     const fmtRangeDate = (iso: string) =>
@@ -248,6 +263,9 @@ export default function RefundReportPage() {
         <Space>
           <Button type="primary" onClick={applyRange}>
             Xem báo cáo
+          </Button>
+          <Button icon={<PrinterOutlined />} onClick={handlePrint}>
+            In
           </Button>
           <Button icon={<DownloadOutlined />} loading={exporting} onClick={handleExport}>
             Xuất Excel
