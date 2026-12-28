@@ -563,16 +563,36 @@ function writeDebitJobBlock(ws: ExcelJS.Worksheet, s: any): { vat: number; total
   return { vat: t.vat, total: t.total, tamUng: t.tamUng, chiHo: t.chiHo, serviceFee: t.serviceFee };
 }
 
+// Thông tin ngân hàng ghi cuối phiếu Debit Note (khi xuất Excel bản dọc)
+export interface DebitBankInfo {
+  bankName: string;
+  accountNo: string;
+  accountName: string;
+  currency: string;
+}
+
 // Bank + chữ ký cuối
-function writeDebitBankSign(ws: ExcelJS.Worksheet) {
+function writeDebitBankSign(ws: ExcelJS.Worksheet, bank?: DebitBankInfo | null) {
   const bankLines = [
     'We are looking forwards to reveiving your payment in the soonest time.',
     'If you have further infomation, please do not hesitate to contact with us.',
     'Also you can settle the payment to:',
-    'Banker name: NGÂN HÀNG Á CHÂU- CN CHỢ LỚN',
-    'Account no: 162000589',
-    'Account name: CTY TNHH TM DV VẬN CHUYỂN I.H.T VIỆT NAM',
   ];
+  if (bank) {
+    bankLines.push(
+      `Banker name: ${bank.bankName}`,
+      `Account no: ${bank.accountNo}`,
+      `Account name: ${bank.accountName}`,
+      `Currency: ${bank.currency}`,
+    );
+  } else {
+    // Giữ nguyên mẫu cũ cho các luồng xuất debit khác (chưa chọn ngân hàng)
+    bankLines.push(
+      'Banker name: NGÂN HÀNG Á CHÂU- CN CHỢ LỚN',
+      'Account no: 162000589',
+      'Account name: CTY TNHH TM DV VẬN CHUYỂN I.H.T VIỆT NAM',
+    );
+  }
   for (const line of bankLines) {
     const r = xrow(ws, [line, '', '', '', '', '', '', '', ''], { bold: true });
     xmerge(ws, r, 1, 9);
@@ -581,7 +601,7 @@ function writeDebitBankSign(ws: ExcelJS.Worksheet) {
 }
 
 // Xuất Excel Debit Note theo đúng form bản in (1 job/khối, header 1 lần, TOTAL cuối)
-export async function buildDebitTemplateWorkbook(s: any, exporterName = ''): Promise<Buffer> {
+export async function buildDebitTemplateWorkbook(s: any, exporterName = '', bank?: DebitBankInfo | null): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'I.H.T Logistics';
   wb.created = new Date();
@@ -600,14 +620,18 @@ export async function buildDebitTemplateWorkbook(s: any, exporterName = ''): Pro
   xmerge(ws, rChiHo, 1, 8);
   const rService = xrow(ws, ['PHÍ DỊCH VỤ IHT - 服務費', '', '', '', '', '', '', '', t.serviceFee], { bold: true, right: true, money: true, border: true });
   xmerge(ws, rService, 1, 8);
-  writeDebitBankSign(ws);
+  writeDebitBankSign(ws, bank);
 
   const buffer = await wb.xlsx.writeBuffer();
   return Buffer.from(buffer as ArrayBuffer);
 }
 
 // Xuất Excel nhiều phiếu debit theo form in: 1 header chung + từng job + TOTAL AMT tổng cuối
-export async function buildDebitMultiTemplateWorkbook(sheets: any[], exporterName = ''): Promise<Buffer> {
+export async function buildDebitMultiTemplateWorkbook(
+  sheets: any[],
+  exporterName = '',
+  bank?: DebitBankInfo | null,
+): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'I.H.T Logistics';
   wb.created = new Date();
@@ -639,7 +663,7 @@ export async function buildDebitMultiTemplateWorkbook(sheets: any[], exporterNam
   xmerge(ws, rChiHo, 1, 8);
   const rService = xrow(ws, ['PHÍ DỊCH VỤ IHT - 服務費', '', '', '', '', '', '', '', f(gServiceFee)], { bold: true, right: true, money: true, border: true });
   xmerge(ws, rService, 1, 8);
-  writeDebitBankSign(ws);
+  writeDebitBankSign(ws, bank);
 
   const buffer = await wb.xlsx.writeBuffer();
   return Buffer.from(buffer as ArrayBuffer);

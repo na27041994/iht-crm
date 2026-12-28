@@ -16,6 +16,7 @@ import { trackingSheetRouter } from './modules/tracking-sheets/trackingSheet.rou
 import { advanceVoucherRouter } from './modules/advance-vouchers/advanceVoucher.routes.js';
 import { receiptVoucherRouter } from './modules/receipt-vouchers/receiptVoucher.routes.js';
 import { leaveRequestRouter } from './modules/leave-requests/leaveRequest.routes.js';
+import { bankAccountRouter } from './modules/bank-accounts/bankAccount.routes.js';
 import { reportRouter } from './modules/reports/report.routes.js';
 import { uploadRouter } from './modules/upload/upload.routes.js';
 import { auditLogRouter } from './modules/audit-logs/auditLog.routes.js';
@@ -49,6 +50,7 @@ app.use('/api/tracking-sheets', trackingSheetRouter);
 app.use('/api/advance-vouchers', advanceVoucherRouter);
 app.use('/api/receipt-vouchers', receiptVoucherRouter);
 app.use('/api/leave-requests', leaveRequestRouter);
+app.use('/api/bank-accounts', bankAccountRouter);
 app.use('/api/reports', reportRouter);
 app.use('/api/upload', uploadRouter);
 app.use('/api/audit-logs', auditLogRouter);

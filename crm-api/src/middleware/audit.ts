@@ -13,6 +13,7 @@ const RESOURCE_LABELS: Record<string, string> = {
   'debit-notes': 'Debit Note',
   'advance-vouchers': 'Phiếu chi tạm ứng',
   'receipt-vouchers': 'Phiếu thu',
+  'bank-accounts': 'Ngân hàng',
 };
 
 // Hàm deriveEntity: xử lý deriveEntity

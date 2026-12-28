@@ -91,6 +91,7 @@ const NAV: NavItem[] = [
       { key: '/carriers', href: '/carriers', label: 'Hãng tàu', icon: <DingdingOutlined /> },
       { key: '/truckers', href: '/truckers', label: 'Nhà xe', icon: <TruckOutlined /> },
       { key: '/agents', href: '/agents', label: 'Đại lý', icon: <IdcardOutlined /> },
+      { key: '/bank-accounts', href: '/bank-accounts', label: 'Ngân hàng', icon: <AccountBookOutlined /> },
     ],
   },
   { key: '/audit-logs', href: '/audit-logs', label: 'Nhật ký hệ thống', icon: <FileDoneOutlined />, adminOnly: true },
@@ -104,6 +105,7 @@ function getResourceForHref(href: string): Resource | null {
   if (href.startsWith('/carriers')) return 'carrier';
   if (href.startsWith('/truckers')) return 'trucker';
   if (href.startsWith('/agents')) return 'agent';
+  if (href.startsWith('/bank-accounts')) return 'bank_account';
   if (href.startsWith('/roles')) return 'role';
   if (href.startsWith('/tracking-sheets/import-history')) return 'tracking_sheet_import_history';
   if (href.startsWith('/tracking-sheets')) return 'tracking_sheet_list';

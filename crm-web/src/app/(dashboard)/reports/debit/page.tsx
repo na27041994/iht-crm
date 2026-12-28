@@ -12,6 +12,16 @@ import { SlashRangePicker } from '@/components/SlashDatePicker';
 const fmtMoney = (v: string | number | null | undefined) =>
   v == null ? '-' : (Number(v) / MONEY_SCALE).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 
+interface BankAccount {
+  id: number;
+  bankName: string;
+  accountNo: string;
+  accountName: string;
+  bankType: 'VN' | 'FOREIGN';
+  currency: 'VND' | 'USD';
+  isDefault: boolean;
+}
+
 export default function DebitReportPage() {
   const { message } = App.useApp();
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
@@ -30,6 +40,10 @@ export default function DebitReportPage() {
   const [uploading, setUploading] = useState(false);
   const [exportAllOpen, setExportAllOpen] = useState(false);
   const [exportAllForm] = Form.useForm();
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [banks, setBanks] = useState<BankAccount[]>([]);
+  const [banksLoading, setBanksLoading] = useState(false);
+  const [selectedBankId, setSelectedBankId] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     apiFetch<{ items: { id: number; companyName: string; customerName: string }[] }>('/customers?pageSize=100')
@@ -160,17 +174,48 @@ export default function DebitReportPage() {
     }
   }
 
+  // Mở modal chọn ngân hàng trước khi xuất Excel dọc debit note
+  async function openTemplateModal() {
+    if (!selectedSheetIds.length) {
+      message.warning('Chưa chọn phiếu');
+      return;
+    }
+    setTemplateModalOpen(true);
+    setBanksLoading(true);
+    try {
+      const res = await apiFetch<{ items: BankAccount[] }>('/bank-accounts');
+      setBanks(res.items);
+      const def = res.items.find((b) => b.isDefault) ?? res.items[0];
+      setSelectedBankId(def?.id);
+    } catch (err) {
+      setBanks([]);
+      setSelectedBankId(undefined);
+      message.error(err instanceof Error ? err.message : 'Không tải được danh sách ngân hàng');
+    } finally {
+      setBanksLoading(false);
+    }
+  }
+
+  const selectedBank = banks.find((b) => b.id === selectedBankId);
+
   // Xuất Excel các phiếu đã chọn theo đúng form bản in debit
   async function handleExportTemplate() {
     if (!selectedSheetIds.length) {
       message.warning('Chưa chọn phiếu');
       return;
     }
+    if (!selectedBankId) {
+      message.warning('Vui lòng chọn ngân hàng');
+      return;
+    }
     setExporting(true);
     try {
-      const blob = await apiDownload(`/reports/debit/template-export?ids=${selectedSheetIds.join(',')}`);
+      const blob = await apiDownload(
+        `/reports/debit/template-export?ids=${selectedSheetIds.join(',')}&bankId=${selectedBankId}`,
+      );
       saveBlob(blob, `debit-doc_${selectedSheetIds.length}_phieu.xlsx`);
       message.success(`Đã xuất dọc ${selectedSheetIds.length} phiếu`);
+      setTemplateModalOpen(false);
     } catch (err) {
       message.error(err instanceof Error ? err.message : 'Xuất Excel thất bại');
     } finally {
@@ -287,7 +332,7 @@ export default function DebitReportPage() {
             <Button icon={<DownloadOutlined />} loading={exporting} disabled={!selectedSheetIds.length} onClick={handleExportSelected}>
               Xuất Excel đã chọn {selectedSheetIds.length ? `(${selectedSheetIds.length})` : ''}
             </Button>
-            <Button icon={<DownloadOutlined />} loading={exporting} disabled={!selectedSheetIds.length} onClick={handleExportTemplate}>
+            <Button icon={<DownloadOutlined />} loading={exporting} disabled={!selectedSheetIds.length} onClick={openTemplateModal}>
               Xuất dọc {selectedSheetIds.length ? `(${selectedSheetIds.length})` : ''}
             </Button>
             <Button icon={<DownloadOutlined />} loading={exporting} disabled={!selectedSheetIds.length} onClick={handleExportLandscape}>
@@ -361,6 +406,66 @@ export default function DebitReportPage() {
           </Typography.Text>
         </div>
       </Card>
+
+      <Modal
+        open={templateModalOpen}
+        title="Xuất Excel Debit Note (bản dọc)"
+        onCancel={() => setTemplateModalOpen(false)}
+        destroyOnHidden
+        width={560}
+        footer={[
+          <Button key="cancel" onClick={() => setTemplateModalOpen(false)}>
+            Hủy
+          </Button>,
+          <Button
+            key="export"
+            type="primary"
+            icon={<DownloadOutlined />}
+            loading={exporting}
+            disabled={banksLoading || !selectedBankId}
+            onClick={handleExportTemplate}
+          >
+            Xuất Excel
+          </Button>,
+        ]}
+      >
+        <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
+          Đang xuất <b>{selectedSheetIds.length}</b> phiếu Debit Note đã chọn.
+        </Typography.Paragraph>
+        <Form layout="vertical" style={{ marginTop: 12 }}>
+          <Form.Item label="Ngân hàng" required>
+            <Select
+              loading={banksLoading}
+              value={selectedBankId}
+              onChange={(v) => setSelectedBankId(v)}
+              placeholder="Chọn ngân hàng"
+              options={banks.map((b) => ({
+                value: b.id,
+                label: `${b.bankName} · ${b.accountNo} · ${b.currency}${b.isDefault ? ' (Mặc định)' : ''}`,
+              }))}
+              notFoundContent={banksLoading ? <Spin size="small" /> : 'Chưa có ngân hàng'}
+            />
+          </Form.Item>
+        </Form>
+        {selectedBank && (
+          <div
+            style={{
+              background: 'rgba(0,0,0,0.03)',
+              borderRadius: 6,
+              padding: '10px 12px',
+              fontSize: 13,
+              lineHeight: 1.7,
+            }}
+          >
+            <div>Banker name: {selectedBank.bankName}</div>
+            <div>Account no: {selectedBank.accountNo}</div>
+            <div>Account name: {selectedBank.accountName}</div>
+            <div>
+              Currency: <b>{selectedBank.currency}</b>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={exportAllOpen}
