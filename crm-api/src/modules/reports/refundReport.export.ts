@@ -91,7 +91,11 @@ export async function buildRefundReportWorkbook(
 
   const wsDetail = wb.addWorksheet('Chi tiet');
   setupSheet(wsDetail, DETAIL_COLUMNS);
+  let totalAmount = 0;
+  let rowCount = 0;
   for await (const it of iterateRefundItems(from, to, type, search, customerId, carrierId, agentId, undefined, branch)) {
+    totalAmount += it.amount;
+    rowCount++;
     wsDetail.addRow({
       sheetNumber: it.sheetNumber,
       billNumber: it.billNumber ?? '',
@@ -102,6 +106,13 @@ export async function buildRefundReportWorkbook(
       date: new Date(it.date),
       amount: vndText(it.amount / MONEY_SCALE),
     });
+  }
+  if (rowCount > 0) {
+    const sumRow = wsDetail.addRow({
+      sheetNumber: 'Tổng cộng',
+      amount: vndText(totalAmount / MONEY_SCALE),
+    });
+    sumRow.font = { bold: true };
   }
 
   const buf = await wb.xlsx.writeBuffer();

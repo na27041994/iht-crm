@@ -267,6 +267,16 @@ export default function RefundReportPage() {
           { title: 'Ngày', dataIndex: 'date', width: 110, render: (v: string) => fmtDate(v) },
           { title: 'Số tiền', dataIndex: 'amount', align: 'right' as const, width: 130, render: (v: number) => fmtMoney(v) },
         ]}
+        summary={(rows) => {
+          if (!rows.length) return null;
+          const total = rows.reduce((s, r) => s + r.amount, 0);
+          return (
+            <Table.Summary.Row className="font-bold">
+              <Table.Summary.Cell index={0} colSpan={9}>Tổng cộng</Table.Summary.Cell>
+              <Table.Summary.Cell index={9} align="right">{fmtMoney(total)}</Table.Summary.Cell>
+            </Table.Summary.Row>
+          );
+        }}
         locale={{ emptyText: 'Không có dữ liệu hoàn phí' }}
       />
     </div>
