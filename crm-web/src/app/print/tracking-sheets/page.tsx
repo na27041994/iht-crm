@@ -467,7 +467,9 @@ function PrintContent() {
       )}
       <style>{`
         body { background: #fff; }
-        .print-sheet { margin: 0 auto; padding: 24px 32px; max-width: 860px; }
+        .print-page { background: #eef0f3; padding: 16px 0 32px; }
+        .print-sheet { box-sizing: border-box; width: 100%; max-width: 297mm; min-height: 210mm; margin: 0 auto 20px; padding: 12mm; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15); }
+        .paper-a5 .print-sheet { max-width: 210mm; min-height: 148mm; padding: 6mm; }
         .doc-header { text-align: center; margin-bottom: 16px; }
         .company-name { font-size: 24px; font-weight: 700; letter-spacing: 1px; }
         .company-sub { font-size: 11px; color: #666; letter-spacing: 2px; margin-top: 2px; }
@@ -483,12 +485,25 @@ function PrintContent() {
         .signatures { display: flex; justify-content: space-between; margin-top: 48px; }
         .sig { text-align: center; width: 30%; }
         .sig-name { font-size: 13px; font-weight: 600; border-top: 1px solid #000; padding-top: 40px; }
+        /* Thu gọn cho khổ A5 (áp dụng cả trên màn hình để xem trước đúng khổ ngang) */
+        .paper-a5 .doc-header { margin-bottom: 6px; }
+        .paper-a5 .company-name { font-size: 15px; }
+        .paper-a5 .company-sub { font-size: 8px; letter-spacing: 1px; }
+        .paper-a5 .doc-title { font-size: 12px; padding: 2px 8px; margin-top: 4px; }
+        .paper-a5 .doc-no { font-size: 10px; margin-top: 2px; }
+        .paper-a5 .p-table { font-size: 8px; margin-bottom: 6px; }
+        .paper-a5 .p-table th, .paper-a5 .p-table td { padding: 1.5px 3px; overflow-wrap: anywhere; }
+        .paper-a5 .p-table th.section-title { font-size: 9px; }
+        .paper-a5 .info-table td.label { width: 78px; }
+        .paper-a5 .signatures { margin-top: 16px; }
+        .paper-a5 .sig-name { padding-top: 14px; font-size: 9px; }
         @media print {
           /* Ép nền trắng thắng theme dark (dark:bg-[#141414] specificity cao hơn) */
           html, body, .print-wrap, .print-sheet, .print-page { background: #fff !important; }
           body { margin: 0; }
           .no-print { display: none !important; }
-          .print-sheet { max-width: 100%; padding: 0; }
+          .print-page { padding: 0; }
+          .print-sheet { max-width: 100% !important; min-height: 0 !important; margin: 0 !important; padding: 0; box-shadow: none; }
           .print-sheet { page-break-after: always; break-after: page; }
           .print-sheet:last-child { page-break-after: auto; break-after: auto; }
           /* In giấy: ép chữ đen đậm, tránh chữ xám in ra nhạt */
@@ -505,18 +520,6 @@ function PrintContent() {
           .signatures { margin-top: 28px; }
           .sig-name { padding-top: 24px; font-size: 12px; }
           tr { page-break-inside: avoid; }
-          /* Thu gọn thêm cho khổ A5 */
-          .paper-a5 .doc-header { margin-bottom: 6px; }
-          .paper-a5 .company-name { font-size: 15px; }
-          .paper-a5 .company-sub { font-size: 8px; letter-spacing: 1px; }
-          .paper-a5 .doc-title { font-size: 12px; padding: 2px 8px; margin-top: 4px; }
-          .paper-a5 .doc-no { font-size: 10px; margin-top: 2px; }
-          .paper-a5 .p-table { font-size: 8px; margin-bottom: 6px; }
-          .paper-a5 .p-table th, .paper-a5 .p-table td { padding: 1.5px 3px; overflow-wrap: anywhere; }
-          .paper-a5 .p-table th.section-title { font-size: 9px; }
-          .paper-a5 .info-table td.label { width: 78px; }
-          .paper-a5 .signatures { margin-top: 16px; }
-          .paper-a5 .sig-name { padding-top: 14px; font-size: 9px; }
         }
       `}</style>
     </div>
