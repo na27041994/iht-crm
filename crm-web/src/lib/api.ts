@@ -38,13 +38,13 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   return res.json() as Promise<T>;
 }
 
-// Hàm apiDownload: xử lý apiDownload
-export async function apiDownload(path: string): Promise<Blob> {
-  const headers: Record<string, string> = {};
+// Hàm apiDownload: xử lý apiDownload (hỗ trợ GET mặc định hoặc init để POST body)
+export async function apiDownload(path: string, init: RequestInit = {}): Promise<Blob> {
+  const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
   const token = getTokenClient();
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`${API_BASE}${path}`, { headers, credentials: 'include' });
+  const res = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...init, headers });
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

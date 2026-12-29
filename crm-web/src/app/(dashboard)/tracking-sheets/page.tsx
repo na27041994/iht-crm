@@ -219,7 +219,7 @@ function TrackingSheetsContent() {
       const res = await apiFetch<{ ids: number[]; total: number }>(`/tracking-sheets/ids${qs ? `?${qs}` : ''}`);
       setSelectedIds(res.ids);
       if (res.ids.length < res.total) {
-        message.warning(`Đã chọn ${res.ids.length}/${res.total} phiếu (tối đa 1000 phiếu)`);
+        message.warning(`Đã chọn ${res.ids.length}/${res.total} phiếu (tối đa 5000 phiếu)`);
       } else {
         message.success(`Đã chọn tất cả ${res.ids.length} phiếu`);
       }
@@ -236,9 +236,16 @@ function TrackingSheetsContent() {
     setModalOpen(true);
   }
 
-  // Hàm openPrint: xử lý openPrint
+  // Hàm openPrint: lưu danh sách ID vào localStorage để tránh URL quá dài khi chọn nhiều trang
   function openPrint(ids: number[]) {
-    window.open(`/print/tracking-sheets?ids=${ids.join(',')}`, '_blank', 'noopener');
+    if (!ids.length) return;
+    try {
+      const key = `tracking-print-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem(key, JSON.stringify(ids));
+      window.open(`/print/tracking-sheets?selectionKey=${encodeURIComponent(key)}`, '_blank', 'noopener');
+    } catch {
+      window.open(`/print/tracking-sheets?ids=${ids.join(',')}`, '_blank', 'noopener');
+    }
   }
 
   // Xuất Excel các phiếu đã tích chọn
@@ -249,7 +256,11 @@ function TrackingSheetsContent() {
     if (!selectedIds.length) return;
     setExportingSelected(true);
     try {
-      const blob = await apiDownload(`/tracking-sheets/export?ids=${selectedIds.join(',')}`);
+      const blob = await apiDownload('/tracking-sheets/export-selected', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: selectedIds }),
+      });
       saveBlob(blob, `phieu-theo-doi-dachon-${dayjs().format('YYYYMMDD-HHmmss')}.xlsx`);
       message.success(`Đã xuất ${selectedIds.length} phiếu đã chọn`);
     } catch (err) {
@@ -266,7 +277,11 @@ function TrackingSheetsContent() {
     }
     setExportingOffset(true);
     try {
-      const blob = await apiDownload(`/tracking-sheets/offset-export?ids=${selectedIds.join(',')}`);
+      const blob = await apiDownload('/tracking-sheets/offset-export-selected', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: selectedIds }),
+      });
       saveBlob(blob, `tong-bu-va-tra-${dayjs().format('YYYYMMDD-HHmmss')}.xlsx`);
       message.success(`Đã xuất bảng bù trừ ${selectedIds.length} phiếu`);
     } catch (err) {

@@ -184,16 +184,16 @@ function buildTrackingSheetListWhere(
   return where;
 }
 
-// Lấy toàn bộ ID phiếu theo bộ lọc hiện tại (tối đa 1000 để khớp giới hạn in/xuất)
+// Lấy toàn bộ ID phiếu theo bộ lọc hiện tại (tối đa 5000 để tránh payload quá lớn)
 export async function listTrackingSheetIds(
   search?: string,
   from?: Date,
   to?: Date,
   branch?: string,
-  limit = 1000,
+  limit = 5000,
 ) {
   const where = buildTrackingSheetListWhere(search, from, to, branch);
-  const safeLimit = Math.min(Math.max(limit, 1), 1000);
+  const safeLimit = Math.min(Math.max(limit, 1), 5000);
   const [total, rows] = await Promise.all([
     prisma.trackingSheet.count({ where }),
     prisma.trackingSheet.findMany({
@@ -245,10 +245,10 @@ export async function getTrackingSheet(id: number, branch?: string) {
   return sheet;
 }
 
-// Lấy nhiều phiếu theo dõi theo ids (giới hạn 100 để tránh payload lớn khi in)
+// Lấy nhiều phiếu theo dõi theo ids (giới hạn 5000 để tránh payload quá lớn khi in)
 export async function getTrackingSheetsByIds(ids: number[], branch?: string) {
   if (!ids.length) return [];
-  const capped = ids.slice(0, 1000);
+  const capped = ids.slice(0, 5000);
   const where: any = { id: { in: capped }, isDelete: 1 };
   if (branch && branch !== 'main') where.branch = branch;
   return prisma.trackingSheet.findMany({

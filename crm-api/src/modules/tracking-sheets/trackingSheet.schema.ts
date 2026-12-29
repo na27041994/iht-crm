@@ -106,6 +106,10 @@ export const batchTrackingSheetsQuery = z.object({
   ids: z.string().min(1, 'Thiếu danh sách phiếu'),
 });
 
+export const trackingSheetIdsBody = z.object({
+  ids: z.array(z.coerce.number().int().positive()).min(1, 'Chưa chọn phiếu nào').max(5000, 'Chọn tối đa 5000 phiếu'),
+});
+
 export const exportTrackingSheetsQuery = z.object({
   search: z.string().optional(),
   customerId: z.coerce.number().int().positive().optional(),

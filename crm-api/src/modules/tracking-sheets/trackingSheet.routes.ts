@@ -5,7 +5,7 @@ import { asyncHandler } from '../../middleware/error.js';
 import { validate, validateQuery } from '../../middleware/validate.js';
 import { requireAuth, type AuthedRequest } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/permission.js';
-import { trackingSheetSchema, jobOrderSchema, jobBookingSchema, debitNoteSchema, listTrackingSheetsQuery, listTrackingSheetIdsQuery, batchTrackingSheetsQuery, exportTrackingSheetsQuery, exportJobsQuery } from './trackingSheet.schema.js';
+import { trackingSheetSchema, jobOrderSchema, jobBookingSchema, debitNoteSchema, listTrackingSheetsQuery, listTrackingSheetIdsQuery, batchTrackingSheetsQuery, trackingSheetIdsBody, exportTrackingSheetsQuery, exportJobsQuery } from './trackingSheet.schema.js';
 import {
   listTrackingSheets,
   listTrackingSheetIds,
@@ -245,6 +245,16 @@ trackingSheetRouter.get(
   }),
 );
 
+trackingSheetRouter.post(
+  '/batch',
+  validate(trackingSheetIdsBody),
+  requirePermission('tracking_sheet_list', 'view'),
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const { ids } = req.body as { ids: number[] };
+    res.json(await getTrackingSheetsByIds(ids, req.user?.branch));
+  }),
+);
+
 trackingSheetRouter.get(
   '/descriptions',
   validateQuery(z.object({ type: z.enum(['order', 'booking', 'debit', 'advance']), search: z.string().optional(), limit: z.coerce.number().int().min(1).max(50).default(20) })),
@@ -328,6 +338,21 @@ trackingSheetRouter.get(
   }),
 );
 
+// Xuất Excel các phiếu đã chọn qua POST body (tránh giới hạn độ dài URL khi chọn nhiều trang)
+trackingSheetRouter.post(
+  '/export-selected',
+  validate(trackingSheetIdsBody),
+  requirePermission('tracking_sheet_list', 'view'),
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const { ids } = req.body as { ids: number[] };
+    const sheets = await getTrackingSheetsForExport({ ids, branch: req.user?.branch });
+    const buffer = await buildTrackingSheetsWorkbook(sheets);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="phieu-theo-doi-da-chon.xlsx"');
+    res.send(buffer);
+  }),
+);
+
 trackingSheetRouter.get(
   '/:id/export',
   validateQuery(exportJobsQuery),
@@ -365,6 +390,21 @@ trackingSheetRouter.get(
   requirePermission('tracking_sheet_list', 'view'),
   asyncHandler(async (req: AuthedRequest, res) => {
     const ids = String(req.query.ids).split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0).slice(0, 1000);
+    const sheets = await getTrackingSheetsByIds(ids, req.user?.branch);
+    const buffer = await buildTrackingSheetsOffsetWorkbook(sheets);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="tong-bu-va-tra.xlsx"');
+    res.send(buffer);
+  }),
+);
+
+// Xuất bảng bù trừ các phiếu đã chọn qua POST body (tránh giới hạn độ dài URL)
+trackingSheetRouter.post(
+  '/offset-export-selected',
+  validate(trackingSheetIdsBody),
+  requirePermission('tracking_sheet_list', 'view'),
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const { ids } = req.body as { ids: number[] };
     const sheets = await getTrackingSheetsByIds(ids, req.user?.branch);
     const buffer = await buildTrackingSheetsOffsetWorkbook(sheets);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

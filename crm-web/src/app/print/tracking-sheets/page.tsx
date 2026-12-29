@@ -364,14 +364,32 @@ function PrintContent() {
   const selectionMode = params.has('orders') || params.has('bookings') || params.has('debits');
 
   useEffect(() => {
-    const ids = params.get('ids') ?? '';
-    const idList = ids.split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
+    let idList: number[] = [];
+    const selectionKey = params.get('selectionKey');
+    if (selectionKey) {
+      try {
+        const raw = localStorage.getItem(selectionKey);
+        localStorage.removeItem(selectionKey);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsed)) {
+          idList = parsed.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0);
+        }
+      } catch {
+        idList = [];
+      }
+    } else {
+      const ids = params.get('ids') ?? '';
+      idList = ids.split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
+    }
     if (!idList.length) {
       setError('Không có phiếu nào được chọn');
       setSheets([]);
       return;
     }
-    apiFetch<TrackingSheet[]>(`/tracking-sheets/batch?ids=${ids}`)
+    apiFetch<TrackingSheet[]>('/tracking-sheets/batch', {
+      method: 'POST',
+      body: JSON.stringify({ ids: idList }),
+    })
       .then((res) => setSheets(res))
       .catch((err) => {
         setError(err instanceof Error ? err.message : 'Không tải được phiếu');
