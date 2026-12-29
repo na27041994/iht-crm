@@ -1,11 +1,10 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
-import { Button, Empty, Select } from 'antd';
+import { Button, Empty } from 'antd';
 import { PrinterOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
-import { PAGE_CSS, useVoucherPaper, type VoucherPaper } from '@/hooks/useVoucherPaper';
 
 interface StaffRef {
   id: number;
@@ -343,7 +342,6 @@ function PrintContent() {
   const [sheets, setSheets] = useState<TrackingSheet[] | null>(null);
   const [error, setError] = useState('');
   const [printed, setPrinted] = useState(false);
-  const { paper, ready, changePaper } = useVoucherPaper();
 
   const orderFilter = new Set(
     (params.get('orders') ?? '')
@@ -400,14 +398,14 @@ function PrintContent() {
   }, [params]);
 
   useEffect(() => {
-    if (ready && sheets && sheets.length > 0 && !printed) {
+    if (sheets && sheets.length > 0 && !printed) {
       const t = setTimeout(() => {
         window.print();
         setPrinted(true);
       }, 400);
       return () => clearTimeout(t);
     }
-  }, [ready, sheets, printed]);
+  }, [sheets, printed]);
 
   // Hàm handleClose: xử lý handleClose
   function handleClose() {
@@ -426,20 +424,9 @@ function PrintContent() {
   }
 
   return (
-    <div className={`print-page paper-${paper.toLowerCase()}`}>
-      <style>{PAGE_CSS[paper]}</style>
-      <div className="no-print" style={{ padding: 12, background: '#f5f5f5', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Select<VoucherPaper>
-          value={paper}
-          onChange={changePaper}
-          disabled={!ready}
-          style={{ width: 130 }}
-          options={[
-            { value: 'A4', label: 'A4 ngang' },
-            { value: 'A5', label: 'A5 ngang' },
-          ]}
-        />
-        <Button type="primary" icon={<PrinterOutlined />} disabled={!ready} onClick={() => window.print()}>
+    <div>
+      <div className="no-print" style={{ padding: 12, background: '#f5f5f5', display: 'flex', gap: 8, alignItems: 'center' }}>
+        <Button type="primary" icon={<PrinterOutlined />} onClick={() => window.print()}>
           In phiếu
         </Button>
         <Button icon={<ArrowLeftOutlined />} onClick={handleClose}>
@@ -467,9 +454,7 @@ function PrintContent() {
       )}
       <style>{`
         body { background: #fff; }
-        .print-page { background: #eef0f3; padding: 16px 0 32px; }
-        .print-sheet { box-sizing: border-box; width: 100%; max-width: 297mm; min-height: 210mm; margin: 0 auto 20px; padding: 12mm; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15); }
-        .paper-a5 .print-sheet { max-width: 210mm; min-height: 148mm; padding: 6mm; }
+        .print-sheet { margin: 0 auto; padding: 24px 32px; max-width: 860px; }
         .doc-header { text-align: center; margin-bottom: 16px; }
         .company-name { font-size: 24px; font-weight: 700; letter-spacing: 1px; }
         .company-sub { font-size: 11px; color: #666; letter-spacing: 2px; margin-top: 2px; }
@@ -485,25 +470,13 @@ function PrintContent() {
         .signatures { display: flex; justify-content: space-between; margin-top: 48px; }
         .sig { text-align: center; width: 30%; }
         .sig-name { font-size: 13px; font-weight: 600; border-top: 1px solid #000; padding-top: 40px; }
-        /* Thu gọn cho khổ A5 (áp dụng cả trên màn hình để xem trước đúng khổ ngang) */
-        .paper-a5 .doc-header { margin-bottom: 6px; }
-        .paper-a5 .company-name { font-size: 15px; }
-        .paper-a5 .company-sub { font-size: 8px; letter-spacing: 1px; }
-        .paper-a5 .doc-title { font-size: 12px; padding: 2px 8px; margin-top: 4px; }
-        .paper-a5 .doc-no { font-size: 10px; margin-top: 2px; }
-        .paper-a5 .p-table { font-size: 8px; margin-bottom: 6px; }
-        .paper-a5 .p-table th, .paper-a5 .p-table td { padding: 1.5px 3px; overflow-wrap: anywhere; }
-        .paper-a5 .p-table th.section-title { font-size: 9px; }
-        .paper-a5 .info-table td.label { width: 78px; }
-        .paper-a5 .signatures { margin-top: 16px; }
-        .paper-a5 .sig-name { padding-top: 14px; font-size: 9px; }
         @media print {
+          @page { margin: 10mm; }
           /* Ép nền trắng thắng theme dark (dark:bg-[#141414] specificity cao hơn) */
-          html, body, .print-wrap, .print-sheet, .print-page { background: #fff !important; }
+          html, body, .print-wrap, .print-sheet { background: #fff !important; }
           body { margin: 0; }
           .no-print { display: none !important; }
-          .print-page { padding: 0; }
-          .print-sheet { max-width: 100% !important; min-height: 0 !important; margin: 0 !important; padding: 0; box-shadow: none; }
+          .print-sheet { max-width: 100%; padding: 0; }
           .print-sheet { page-break-after: always; break-after: page; }
           .print-sheet:last-child { page-break-after: auto; break-after: auto; }
           /* In giấy: ép chữ đen đậm, tránh chữ xám in ra nhạt */
