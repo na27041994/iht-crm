@@ -342,6 +342,8 @@ function PrintContent() {
   const [sheets, setSheets] = useState<TrackingSheet[] | null>(null);
   const [error, setError] = useState('');
   const [printed, setPrinted] = useState(false);
+  const [paperSize, setPaperSize] = useState<'A4' | 'A5'>('A4');
+  const [printRequest, setPrintRequest] = useState(0);
 
   const orderFilter = new Set(
     (params.get('orders') ?? '')
@@ -407,6 +409,18 @@ function PrintContent() {
     }
   }, [sheets, printed]);
 
+  // Đổi khổ giấy rồi mới gọi hộp thoại in để CSS @page kịp áp dụng
+  function handlePrint(size: 'A4' | 'A5') {
+    setPaperSize(size);
+    setPrintRequest((n) => n + 1);
+  }
+
+  useEffect(() => {
+    if (!printRequest) return;
+    const t = window.setTimeout(() => window.print(), 80);
+    return () => window.clearTimeout(t);
+  }, [printRequest]);
+
   // Hàm handleClose: xử lý handleClose
   function handleClose() {
     window.close();
@@ -424,10 +438,13 @@ function PrintContent() {
   }
 
   return (
-    <div>
-      <div className="no-print" style={{ padding: 12, background: '#f5f5f5', display: 'flex', gap: 8, alignItems: 'center' }}>
-        <Button type="primary" icon={<PrinterOutlined />} onClick={() => window.print()}>
-          In phiếu
+    <div className={`print-page paper-${paperSize.toLowerCase()}`}>
+      <div className="no-print" style={{ padding: 12, background: '#f5f5f5', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Button type="primary" icon={<PrinterOutlined />} onClick={() => handlePrint('A4')}>
+          In phiếu (A4)
+        </Button>
+        <Button icon={<PrinterOutlined />} onClick={() => handlePrint('A5')}>
+          In A5 ngang
         </Button>
         <Button icon={<ArrowLeftOutlined />} onClick={handleClose}>
           Đóng
@@ -471,9 +488,9 @@ function PrintContent() {
         .sig { text-align: center; width: 30%; }
         .sig-name { font-size: 13px; font-weight: 600; border-top: 1px solid #000; padding-top: 40px; }
         @media print {
-          @page { margin: 10mm; }
+          @page { size: ${paperSize === 'A5' ? 'A5 landscape' : 'A4 portrait'}; margin: ${paperSize === 'A5' ? '6mm' : '10mm'}; }
           /* Ép nền trắng thắng theme dark (dark:bg-[#141414] specificity cao hơn) */
-          html, body, .print-wrap, .print-sheet { background: #fff !important; }
+          html, body, .print-wrap, .print-sheet, .print-page { background: #fff !important; }
           body { margin: 0; }
           .no-print { display: none !important; }
           .print-sheet { max-width: 100%; padding: 0; }
@@ -493,6 +510,18 @@ function PrintContent() {
           .signatures { margin-top: 28px; }
           .sig-name { padding-top: 24px; font-size: 12px; }
           tr { page-break-inside: avoid; }
+          /* Thu gọn thêm cho khổ A5 */
+          .paper-a5 .doc-header { margin-bottom: 6px; }
+          .paper-a5 .company-name { font-size: 15px; }
+          .paper-a5 .company-sub { font-size: 8px; letter-spacing: 1px; }
+          .paper-a5 .doc-title { font-size: 12px; padding: 2px 8px; margin-top: 4px; }
+          .paper-a5 .doc-no { font-size: 10px; margin-top: 2px; }
+          .paper-a5 .p-table { font-size: 8px; margin-bottom: 6px; }
+          .paper-a5 .p-table th, .paper-a5 .p-table td { padding: 1.5px 3px; overflow-wrap: anywhere; }
+          .paper-a5 .p-table th.section-title { font-size: 9px; }
+          .paper-a5 .info-table td.label { width: 78px; }
+          .paper-a5 .signatures { margin-top: 16px; }
+          .paper-a5 .sig-name { padding-top: 14px; font-size: 9px; }
         }
       `}</style>
     </div>
