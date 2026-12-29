@@ -113,6 +113,7 @@ function TrackingSheetsContent() {
   const [importOpen, setImportOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectingAll, setSelectingAll] = useState(false);
   const [highlightedId, setHighlightedId] = useState<number | null>(null);
   // Check đúng quyền con khớp backend (tracking_sheet_list / tracking_sheet_import_history),
   // không dùng quyền cha tracking_sheet để tránh nút ẩn dù đã được tick quyền con
@@ -204,6 +205,29 @@ function TrackingSheetsContent() {
     const from = dates?.[0] ? dates[0].format('YYYY-MM-DD') : '';
     const to = dates?.[1] ? dates[1].format('YYYY-MM-DD') : '';
     applyUrl(urlSearch, 1, from, to);
+  }
+
+  // Chọn tất cả phiếu thuộc bộ lọc hiện tại trên tất cả các trang
+  async function handleSelectAll() {
+    setSelectingAll(true);
+    try {
+      const params = new URLSearchParams();
+      if (effectiveSearch) params.set('search', effectiveSearch);
+      if (effectiveFrom) params.set('from', effectiveFrom);
+      if (effectiveTo) params.set('to', effectiveTo);
+      const qs = params.toString();
+      const res = await apiFetch<{ ids: number[]; total: number }>(`/tracking-sheets/ids${qs ? `?${qs}` : ''}`);
+      setSelectedIds(res.ids);
+      if (res.ids.length < res.total) {
+        message.warning(`Đã chọn ${res.ids.length}/${res.total} phiếu (tối đa 1000 phiếu)`);
+      } else {
+        message.success(`Đã chọn tất cả ${res.ids.length} phiếu`);
+      }
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : 'Không chọn được tất cả phiếu');
+    } finally {
+      setSelectingAll(false);
+    }
   }
 
   // Hàm openCreate: xử lý openCreate
@@ -304,6 +328,17 @@ function TrackingSheetsContent() {
               className="sm:!w-auto"
             >
               In phiếu đã chọn{selectedIds.length ? ` (${selectedIds.length})` : ''}
+            </Button>
+          )}
+          {canView && (data?.total ?? 0) > 0 && (
+            <Button
+              loading={selectingAll}
+              disabled={loading || !data?.items?.length}
+              onClick={handleSelectAll}
+              block
+              className="sm:!w-auto"
+            >
+              Chọn tất cả các trang{data?.total ? ` (${data.total})` : ''}
             </Button>
           )}
           {selectedIds.length > 0 && (

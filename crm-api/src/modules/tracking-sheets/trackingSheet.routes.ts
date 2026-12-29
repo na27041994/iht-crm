@@ -5,9 +5,10 @@ import { asyncHandler } from '../../middleware/error.js';
 import { validate, validateQuery } from '../../middleware/validate.js';
 import { requireAuth, type AuthedRequest } from '../../middleware/auth.js';
 import { requirePermission } from '../../middleware/permission.js';
-import { trackingSheetSchema, jobOrderSchema, jobBookingSchema, debitNoteSchema, listTrackingSheetsQuery, batchTrackingSheetsQuery, exportTrackingSheetsQuery, exportJobsQuery } from './trackingSheet.schema.js';
+import { trackingSheetSchema, jobOrderSchema, jobBookingSchema, debitNoteSchema, listTrackingSheetsQuery, listTrackingSheetIdsQuery, batchTrackingSheetsQuery, exportTrackingSheetsQuery, exportJobsQuery } from './trackingSheet.schema.js';
 import {
   listTrackingSheets,
+  listTrackingSheetIds,
   getTrackingSheet,
   getTrackingSheetsByIds,
   getTrackingSheetsForExport,
@@ -218,6 +219,16 @@ trackingSheetRouter.get(
       pageSize: number;
     };
     res.json(await listTrackingSheets(search, page, pageSize, from, to, (req as AuthedRequest).user?.branch));
+  }),
+);
+
+trackingSheetRouter.get(
+  '/ids',
+  validateQuery(listTrackingSheetIdsQuery),
+  requirePermission('tracking_sheet_list', 'view'),
+  asyncHandler(async (req, res) => {
+    const { search, from, to } = req.query as unknown as { search?: string; from?: Date; to?: Date };
+    res.json(await listTrackingSheetIds(search, from, to, (req as AuthedRequest).user?.branch));
   }),
 );
 

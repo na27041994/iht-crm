@@ -96,6 +96,12 @@ export const listTrackingSheetsQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export const listTrackingSheetIdsQuery = z.object({
+  search: z.string().optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+});
+
 export const batchTrackingSheetsQuery = z.object({
   ids: z.string().min(1, 'Thiếu danh sách phiếu'),
 });

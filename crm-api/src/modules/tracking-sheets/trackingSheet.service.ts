@@ -143,9 +143,13 @@ async function nextSheetNumber(branch = 'main', now = new Date()): Promise<strin
   return `${prefix}${timestamp}`;
 }
 
-// Liệt kê phiếu theo dõi có phân trang, tìm kiếm và lọc theo ngày tạo (nhẹ: không load jobs, chỉ _count)
-export async function listTrackingSheets(search?: string, page = 1, pageSize = 20, from?: Date, to?: Date, branch?: string) {
-  const safePageSize = Math.min(Math.max(pageSize, 1), 50);
+// Điều kiện lọc dùng chung cho danh sách phiếu và chọn tất cả các trang
+function buildTrackingSheetListWhere(
+  search?: string,
+  from?: Date,
+  to?: Date,
+  branch?: string,
+): Prisma.TrackingSheetWhereInput {
   const where: Prisma.TrackingSheetWhereInput = { isDelete: 1 };
   if (branch && branch !== 'main') where.branch = branch;
   if (from || to) {
@@ -177,6 +181,35 @@ export async function listTrackingSheets(search?: string, page = 1, pageSize = 2
       ];
     }
   }
+  return where;
+}
+
+// Lấy toàn bộ ID phiếu theo bộ lọc hiện tại (tối đa 1000 để khớp giới hạn in/xuất)
+export async function listTrackingSheetIds(
+  search?: string,
+  from?: Date,
+  to?: Date,
+  branch?: string,
+  limit = 1000,
+) {
+  const where = buildTrackingSheetListWhere(search, from, to, branch);
+  const safeLimit = Math.min(Math.max(limit, 1), 1000);
+  const [total, rows] = await Promise.all([
+    prisma.trackingSheet.count({ where }),
+    prisma.trackingSheet.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: safeLimit,
+      select: { id: true },
+    }),
+  ]);
+  return { ids: rows.map((r) => r.id), total };
+}
+
+// Liệt kê phiếu theo dõi có phân trang, tìm kiếm và lọc theo ngày tạo (nhẹ: không load jobs, chỉ _count)
+export async function listTrackingSheets(search?: string, page = 1, pageSize = 20, from?: Date, to?: Date, branch?: string) {
+  const safePageSize = Math.min(Math.max(pageSize, 1), 50);
+  const where = buildTrackingSheetListWhere(search, from, to, branch);
 
   const [total, items] = await Promise.all([
     prisma.trackingSheet.count({ where }),
