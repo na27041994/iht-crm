@@ -441,7 +441,7 @@ function PrintContent() {
     <div className={`print-page paper-${paperSize.toLowerCase()}`}>
       <div className="no-print" style={{ padding: 12, background: '#f5f5f5', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <Button type="primary" icon={<PrinterOutlined />} onClick={() => handlePrint('A4')}>
-          In phiếu (A4)
+          In phiếu (A4 ngang)
         </Button>
         <Button icon={<PrinterOutlined />} onClick={() => handlePrint('A5')}>
           In A5 ngang
@@ -488,7 +488,7 @@ function PrintContent() {
         .sig { text-align: center; width: 30%; }
         .sig-name { font-size: 13px; font-weight: 600; border-top: 1px solid #000; padding-top: 40px; }
         @media print {
-          @page { size: ${paperSize === 'A5' ? 'A5 landscape' : 'A4 portrait'}; margin: ${paperSize === 'A5' ? '6mm' : '10mm'}; }
+          @page { size: ${paperSize === 'A5' ? 'A5 landscape' : 'A4 landscape'}; margin: ${paperSize === 'A5' ? '6mm' : '10mm'}; }
           /* Ép nền trắng thắng theme dark (dark:bg-[#141414] specificity cao hơn) */
           html, body, .print-wrap, .print-sheet, .print-page { background: #fff !important; }
           body { margin: 0; }
