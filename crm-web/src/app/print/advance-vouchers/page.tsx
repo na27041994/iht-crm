@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Button, Select } from 'antd';
 import { PrinterOutlined } from '@ant-design/icons';
 import { apiFetch } from '@/lib/api';
+import { PAGE_CSS, useVoucherPaper, type VoucherPaper } from '@/hooks/useVoucherPaper';
 
 interface AdvanceVoucher {
   id: number;
@@ -252,6 +253,7 @@ function PrintAdvanceVouchersContent() {
   const [vouchers, setVouchers] = useState<AdvanceVoucher[]>([]);
   const [loading, setLoading] = useState(true);
   const [titleMode, setTitleMode] = useState<TitleMode>('default');
+  const { paper, ready, changePaper } = useVoucherPaper();
 
   useEffect(() => {
     const ids = searchParams.get('ids');
@@ -276,15 +278,23 @@ function PrintAdvanceVouchersContent() {
   if (!vouchers.length) return <div style={{ padding: 24 }}>Không có dữ liệu để in</div>;
 
   return (
-    <div className="print-wrap" style={{ padding: 12, background: '#fff' }}>
+    <div className={`print-wrap paper-${paper.toLowerCase()}`} style={{ padding: 12, background: '#eef0f3' }}>
+      <style>{PAGE_CSS[paper]}</style>
       <div className="no-print" style={{ marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Button type="primary" icon={<PrinterOutlined />} onClick={() => window.print()}>
+        <Button type="primary" icon={<PrinterOutlined />} disabled={!ready} onClick={() => window.print()}>
           In phiếu
         </Button>
         <Button onClick={() => window.close()}>Đóng</Button>
-        <span style={{ fontSize: 13, color: '#888' }}>
-          Giấy <strong>A4 đứng</strong>, phiếu in cỡ A5 nằm trên đầu trang
-        </span>
+        <Select<VoucherPaper>
+          value={paper}
+          onChange={changePaper}
+          disabled={!ready}
+          style={{ width: 130 }}
+          options={[
+            { value: 'A4', label: 'A4 ngang' },
+            { value: 'A5', label: 'A5 ngang' },
+          ]}
+        />
         <span style={{ fontSize: 13, color: '#555' }}>Tiêu đề phiếu:</span>
         <Select
           value={titleMode}
@@ -302,7 +312,9 @@ function PrintAdvanceVouchersContent() {
 
       <style>{`
         body { background: #fff; font-family: "Times New Roman", Times, serif; }
-        .print-sheet { margin: 0 auto; max-width: 800px; color: #000; }
+        .print-wrap { background: #eef0f3; }
+        .print-sheet { box-sizing: border-box; width: 100%; max-width: 297mm; min-height: 210mm; margin: 0 auto 20px; padding: 10mm; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15); color: #000; }
+        .paper-a5 .print-sheet { max-width: 210mm; min-height: 148mm; padding: 6mm; font-size: 10px; }
         .old-header { text-align: center; margin-bottom: 8px; }
         .old-title { font-size: 18px; font-weight: 700; }
         .old-subtitle { font-size: 14px; font-weight: 700; }
@@ -321,13 +333,11 @@ function PrintAdvanceVouchersContent() {
         @media print {
           /* Ép nền trắng thắng theme dark (dark:bg-[#141414] specificity cao hơn) */
           html, body, .print-wrap, .print-sheet { background: #fff !important; }
-          /* Giấy A4 nhưng phiếu giữ cỡ A5 nằm trên đầu trang */
-          @page { size: A4 portrait; margin: 10mm 15mm 12mm; }
           body { margin: 0; }
           .no-print { display: none !important; }
           .print-wrap { padding: 0 !important; }
           .page-break { page-break-after: always; break-after: page; }
-          .print-sheet { max-width: 180mm !important; margin: 0 auto !important; }
+          .print-sheet { max-width: 100% !important; min-height: 0 !important; margin: 0 auto !important; padding: 0 !important; box-shadow: none !important; }
           .old-header { margin-bottom: 4px; }
           .old-title { font-size: 15px; }
           .old-subtitle { font-size: 12px; }
