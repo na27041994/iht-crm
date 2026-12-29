@@ -1,10 +1,11 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
-import { Button, Empty } from 'antd';
+import { Button, Empty, Select } from 'antd';
 import { PrinterOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
+import { PAGE_CSS, useVoucherPaper, type VoucherPaper } from '@/hooks/useVoucherPaper';
 
 interface StaffRef {
   id: number;
@@ -342,8 +343,7 @@ function PrintContent() {
   const [sheets, setSheets] = useState<TrackingSheet[] | null>(null);
   const [error, setError] = useState('');
   const [printed, setPrinted] = useState(false);
-  const [paperSize, setPaperSize] = useState<'A4' | 'A5'>('A4');
-  const [printRequest, setPrintRequest] = useState(0);
+  const { paper, ready, changePaper } = useVoucherPaper();
 
   const orderFilter = new Set(
     (params.get('orders') ?? '')
@@ -400,26 +400,14 @@ function PrintContent() {
   }, [params]);
 
   useEffect(() => {
-    if (sheets && sheets.length > 0 && !printed) {
+    if (ready && sheets && sheets.length > 0 && !printed) {
       const t = setTimeout(() => {
         window.print();
         setPrinted(true);
       }, 400);
       return () => clearTimeout(t);
     }
-  }, [sheets, printed]);
-
-  // Đổi khổ giấy rồi mới gọi hộp thoại in để CSS @page kịp áp dụng
-  function handlePrint(size: 'A4' | 'A5') {
-    setPaperSize(size);
-    setPrintRequest((n) => n + 1);
-  }
-
-  useEffect(() => {
-    if (!printRequest) return;
-    const t = window.setTimeout(() => window.print(), 80);
-    return () => window.clearTimeout(t);
-  }, [printRequest]);
+  }, [ready, sheets, printed]);
 
   // Hàm handleClose: xử lý handleClose
   function handleClose() {
@@ -438,13 +426,21 @@ function PrintContent() {
   }
 
   return (
-    <div className={`print-page paper-${paperSize.toLowerCase()}`}>
+    <div className={`print-page paper-${paper.toLowerCase()}`}>
+      <style>{PAGE_CSS[paper]}</style>
       <div className="no-print" style={{ padding: 12, background: '#f5f5f5', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Button type="primary" icon={<PrinterOutlined />} onClick={() => handlePrint('A4')}>
-          In phiếu (A4 ngang)
-        </Button>
-        <Button icon={<PrinterOutlined />} onClick={() => handlePrint('A5')}>
-          In A5 ngang
+        <Select<VoucherPaper>
+          value={paper}
+          onChange={changePaper}
+          disabled={!ready}
+          style={{ width: 130 }}
+          options={[
+            { value: 'A4', label: 'A4 ngang' },
+            { value: 'A5', label: 'A5 ngang' },
+          ]}
+        />
+        <Button type="primary" icon={<PrinterOutlined />} disabled={!ready} onClick={() => window.print()}>
+          In phiếu
         </Button>
         <Button icon={<ArrowLeftOutlined />} onClick={handleClose}>
           Đóng
@@ -488,7 +484,6 @@ function PrintContent() {
         .sig { text-align: center; width: 30%; }
         .sig-name { font-size: 13px; font-weight: 600; border-top: 1px solid #000; padding-top: 40px; }
         @media print {
-          @page { size: ${paperSize === 'A5' ? 'A5 landscape' : 'A4 landscape'}; margin: ${paperSize === 'A5' ? '6mm' : '10mm'}; }
           /* Ép nền trắng thắng theme dark (dark:bg-[#141414] specificity cao hơn) */
           html, body, .print-wrap, .print-sheet, .print-page { background: #fff !important; }
           body { margin: 0; }
