@@ -5,7 +5,6 @@ import { useSearchParams } from 'next/navigation';
 import { Button, Select } from 'antd';
 import { PrinterOutlined } from '@ant-design/icons';
 import { apiFetch } from '@/lib/api';
-import { PAGE_CSS, useVoucherPaper, type VoucherPaper } from '@/hooks/useVoucherPaper';
 
 interface AdvanceVoucher {
   id: number;
@@ -253,7 +252,6 @@ function PrintAdvanceVouchersContent() {
   const [vouchers, setVouchers] = useState<AdvanceVoucher[]>([]);
   const [loading, setLoading] = useState(true);
   const [titleMode, setTitleMode] = useState<TitleMode>('default');
-  const { paper, ready, changePaper } = useVoucherPaper();
 
   useEffect(() => {
     const ids = searchParams.get('ids');
@@ -278,23 +276,15 @@ function PrintAdvanceVouchersContent() {
   if (!vouchers.length) return <div style={{ padding: 24 }}>Không có dữ liệu để in</div>;
 
   return (
-    <div className={`print-wrap paper-${paper.toLowerCase()}`} style={{ padding: 12, background: '#eef0f3' }}>
-      <style>{PAGE_CSS[paper]}</style>
+    <div className="print-wrap paper-a5" style={{ padding: 12, background: '#eef0f3' }}>
       <div className="no-print" style={{ marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Button type="primary" icon={<PrinterOutlined />} disabled={!ready} onClick={() => window.print()}>
+        <Button type="primary" icon={<PrinterOutlined />} onClick={() => window.print()}>
           In phiếu
         </Button>
         <Button onClick={() => window.close()}>Đóng</Button>
-        <Select<VoucherPaper>
-          value={paper}
-          onChange={changePaper}
-          disabled={!ready}
-          style={{ width: 130 }}
-          options={[
-            { value: 'A4', label: 'A4 ngang' },
-            { value: 'A5', label: 'A5 ngang' },
-          ]}
-        />
+        <span style={{ fontSize: 13, color: '#555' }}>
+          Khổ in: <strong>A5 ngang</strong>
+        </span>
         <span style={{ fontSize: 13, color: '#555' }}>Tiêu đề phiếu:</span>
         <Select
           value={titleMode}
@@ -311,6 +301,7 @@ function PrintAdvanceVouchersContent() {
       ))}
 
       <style>{`
+        @page { size: 210mm 148mm; margin: 6mm; }
         body { background: #fff; font-family: "Times New Roman", Times, serif; }
         .print-wrap { background: #eef0f3; }
         .print-sheet { box-sizing: border-box; width: 100%; max-width: 297mm; min-height: 210mm; margin: 0 auto 20px; padding: 10mm; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15); color: #000; }
